@@ -10,3 +10,5 @@ CLAUDE.local.md
 .vscode
 .DS_Store
 docker/data
+public/AGENTS.md
+public/CLAUDE.md

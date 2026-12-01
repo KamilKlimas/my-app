@@ -44,6 +44,31 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       SESSION_SECURE: "1"
       APP_ENV: prod
+    volumes:
+      - demo-storage:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  worker:
+    build:
+      context: ./worker
+      target: runtime
+    restart: unless-stopped
+    group_add: ["82"]
+    mem_limit: 256m
+    stop_grace_period: 30s
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      STORAGE_ROOT: /storage
+    volumes:
+      - demo-storage:/storage:ro
     depends_on:
       db:
         condition: service_healthy
@@ -76,5 +101,6 @@ networks:
 
 volumes:
   pg-data:
+  demo-storage:
   caddy-data:
   caddy-config:

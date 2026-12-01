@@ -1,6 +1,7 @@
 .git
 .env
 notes
+storage
 vendor
 node_modules
 CLAUDE.local.md

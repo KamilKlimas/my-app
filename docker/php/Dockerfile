@@ -59,4 +59,6 @@ RUN composer install --no-dev --no-interaction --no-progress --no-scripts --no-a
 
 COPY . .
 
-RUN composer dump-autoload --optimize --no-dev
+RUN composer dump-autoload --optimize --no-dev \
+    && mkdir -p /app/storage \
+    && chown www-data:www-data /app/storage

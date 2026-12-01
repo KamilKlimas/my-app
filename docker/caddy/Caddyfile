@@ -1,3 +1,12 @@
+{
+	servers {
+		timeouts {
+			read_body 15m
+			write 15m
+		}
+	}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 	header {
@@ -6,6 +15,9 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
+	}
+	request_body {
+		max_size 330MiB
 	}
 	reverse_proxy server:80
 }

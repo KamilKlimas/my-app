@@ -90,8 +90,9 @@ Any other dependency needs the owner's approval.
 | `php`           | PHP-FPM; runs `composer install` on start if `vendor/` is missing | —                                             |
 | `db`            | PostgreSQL 17                                                     | localhost:5433 (`POSTGRES_PORT`)              |
 | `mailpit`       | catches outgoing e-mail                                           | http://localhost:8025 (`MAILPIT_PORT`)        |
-| `pgadmin-wdpai` | pgAdmin, fixed container name `pg-admin`                          | http://localhost:5050 (`PGADMIN_PORT`)        |
+| `pgadmin-wdpai` | pgAdmin                                                           | http://localhost:5050 (`PGADMIN_PORT`)        |
 
+- `docker/php/Dockerfile` has two targets: `dev` (used by compose; `php.ini-development`, PHPUnit) and `prod` (`php.ini-production`, `composer install --no-dev`); shared limits live in `docker/php/duellab.ini`.
 - `./docker/db` is the Postgres init-script directory: its `.sql` files run in name order, only on an empty data directory.
   The schema lives there as `NNN_verb_object.sql` (three digits); a schema change is a new file, never an edit of an
   applied one. Every FK gets an explicit `ON DELETE` and a comment saying why. Strategy: `docs/architecture.md` → Migrations.
@@ -137,7 +138,7 @@ src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN),
 src/Model/                    App\Model\*: User (readonly), Role (enum USER|ADMIN); no SQL
 src/Repository/               App\Repository\*: UserRepository (interface), PdoUserRepository; the only place with SQL
 src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings); depend on repository interfaces
-docker/                       Dockerfiles, nginx.conf, php entrypoint, db/ (Postgres init scripts)
+docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres init scripts)
 docker-compose.yaml           services
 docs/                         product overview, architecture, roadmap, grading criteria
 public/AGENTS.md, src/AGENTS.md   extra rules for those folders (this file wins if they disagree)
@@ -218,7 +219,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
   demos must start with the `PBDEMS2` header and are stored outside `public/`.
 - Secrets live only in `.env` (gitignored). New variables go into `.env.example` with a safe placeholder.
 - Known issue: templates sit under the web root, so `GET /views/<name>.html.php` runs a template without data and prints
-  a PHP warning and stack trace with server paths (`display_errors` is on). Fixing it changes nginx or the layout: ask the owner.
+  a PHP warning and stack trace with server paths (`display_errors` is on in the dev image; the prod image has it off and logs errors instead). Fixing it for dev changes nginx or the layout: ask the owner.
 
 ## Roadmap (not built yet)
 

@@ -87,7 +87,6 @@ nie są ani wygraną, ani przegraną.
    | `POSTGRES_PORT`            | nie      | `5433`     |
    | `MAILPIT_PORT`             | nie      | `8025`     |
    | `PGADMIN_PORT`             | nie      | `5050`     |
-   | `PGADMIN_CONTAINER_NAME`   | nie      | `pg-admin` |
    | `SESSION_SECURE`           | nie      | `0`        |
 
    `SESSION_SECURE=1` dodaje do ciasteczka sesji flagę `Secure` (tylko HTTPS); w produkcji wymagane, lokalnie `0`.
@@ -102,6 +101,8 @@ nie są ani wygraną, ani przegraną.
    Kontener `php` startuje dopiero, gdy baza przejdzie healthcheck (`pg_isready`). Dostaje z `.env` tylko dane bazy
    (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` jako `DB_NAME`, `DB_USER`, `DB_PASSWORD`) i `SESSION_SECURE`. Gdy baza nie działa,
    każda strona zwraca 503, a przyczyna trafia do `docker compose logs php`.
+   Compose buduje etap `dev` z `docker/php/Dockerfile` (błędy na stronie, PHPUnit). Obraz produkcyjny:
+   `docker build -f docker/php/Dockerfile --target prod -t duellab-php-prod .` (`display_errors` wyłączone, błędy w logach, bez dev-zależności).
 
 | Usługa      | Adres                     |
 |-------------|---------------------------|

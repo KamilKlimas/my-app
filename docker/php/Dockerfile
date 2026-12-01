@@ -1,4 +1,4 @@
-FROM php:8.3-fpm-alpine
+FROM php:8.3-fpm-alpine AS base
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
@@ -31,17 +31,32 @@ RUN apk add --no-cache \
         pdo_pgsql \
     && apk del .build-deps
 
-RUN { \
-      echo 'memory_limit = -1'; \
-      echo 'upload_max_filesize = 512M'; \
-      echo 'post_max_size = 512M'; \
-      echo 'max_file_uploads = 20'; \
-    } > /usr/local/etc/php/conf.d/mealplanner.ini
-
-COPY . .
-
-RUN composer install --no-interaction --no-progress --optimize-autoloader
+COPY docker/php/duellab.ini /usr/local/etc/php/conf.d/duellab.ini
 
 COPY docker/php/entrypoint.sh /usr/local/bin/app-entrypoint.sh
 ENTRYPOINT ["sh", "/usr/local/bin/app-entrypoint.sh"]
 CMD ["php-fpm"]
+
+FROM base AS dev
+
+RUN cp "$PHP_INI_DIR/php.ini-development" "$PHP_INI_DIR/php.ini"
+
+COPY composer.json composer.lock ./
+
+RUN composer install --no-interaction --no-progress --no-scripts --no-autoloader
+
+COPY . .
+
+RUN composer dump-autoload --optimize
+
+FROM base AS prod
+
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+COPY composer.json composer.lock ./
+
+RUN composer install --no-dev --no-interaction --no-progress --no-scripts --no-autoloader
+
+COPY . .
+
+RUN composer dump-autoload --optimize --no-dev

@@ -35,7 +35,7 @@ Status as of 2026-11-15 (end of week 2). Plan assumes about 8–10 hours a week.
 - Open from M2: "owner" of a demo is a check on the record (`demos.user_id`), not a route level; `/api/*` sends the CSRF token
   in `X-CSRF-Token` and brings the 401 exception; an upload over `post_max_size` empties `$_POST` and would end as 403
   (handle before the CSRF check); an e-mail to the owner of an address someone tried to register again, and a "show password" button (M6);
-  the `/forgot-password` link and the planned `/password/forgot` need one address; `docker/php/Dockerfile` still writes `mealplanner.ini`.
+  the `/forgot-password` link and the planned `/password/forgot` need one address.
 
 ## Current milestone: M3, first deploy and upload (week 4)
 

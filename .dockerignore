@@ -1,0 +1,12 @@
+.git
+.env
+notes
+vendor
+node_modules
+CLAUDE.local.md
+.claude/settings.local.json
+.phpunit.cache
+.idea
+.vscode
+.DS_Store
+docker/data

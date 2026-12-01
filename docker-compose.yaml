@@ -53,6 +53,26 @@ services:
     networks:
       - pg-network
 
+  worker:
+    build:
+      context: ./worker
+      target: runtime
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      STORAGE_ROOT: /storage
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./storage:/storage:ro
+    restart: unless-stopped
+    networks:
+      - pg-network
+
   mailpit:
     image: axllent/mailpit:latest
     ports:

@@ -57,6 +57,7 @@ services:
     build:
       context: ./worker
       target: runtime
+    group_add: ["82"]
     environment:
       DB_HOST: db
       DB_PORT: "5432"

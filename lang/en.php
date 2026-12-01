@@ -152,7 +152,7 @@ return [
     'demos.empty' => 'No demos match these filters.',
     'demos.status.ready' => 'Ready',
     'demos.status.pending' => 'Queued',
-    'demos.status.processing' => 'Parsing ticks [{progress}%]',
+    'demos.status.processing' => 'Processing [{progress}%]',
     'demos.status.failed.invalid_header' => 'Failed: invalid header',
     'demos.status.failed.invalid_header.detail' => 'Not a CS2 demo (invalid file header)',
     'demos.status.failed.parse_error' => 'Failed: could not parse',
@@ -165,7 +165,7 @@ return [
     'demos.poll.failed' => 'Demo analysis failed.',
     'demos.poll.network' => 'Cannot reach the server. Reload the page to see the current status.',
     'demos.action.view' => 'View duels',
-    'demos.action.parsing' => 'Parsing ticks…',
+    'demos.action.parsing' => 'Processing…',
     'demos.action.remove' => 'Remove',
     'demos.showing' => 'Showing {shown} of {total, plural, one {# uploaded demo} other {# uploaded demos}}',
 

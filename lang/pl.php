@@ -152,7 +152,7 @@ return [
     'demos.empty' => 'Żadne demo nie pasuje do tych filtrów.',
     'demos.status.ready' => 'Gotowe',
     'demos.status.pending' => 'W kolejce',
-    'demos.status.processing' => 'Parsowanie ticków [{progress}%]',
+    'demos.status.processing' => 'Przetwarzanie [{progress}%]',
     'demos.status.failed.invalid_header' => 'Błąd: zły nagłówek',
     'demos.status.failed.invalid_header.detail' => 'To nie jest demo CS2 (zły nagłówek pliku)',
     'demos.status.failed.parse_error' => 'Błąd: nie udało się sparsować',
@@ -165,7 +165,7 @@ return [
     'demos.poll.failed' => 'Analiza dema nie powiodła się.',
     'demos.poll.network' => 'Brak połączenia z serwerem. Odśwież stronę, żeby zobaczyć aktualny status.',
     'demos.action.view' => 'Zobacz pojedynki',
-    'demos.action.parsing' => 'Parsowanie ticków…',
+    'demos.action.parsing' => 'Przetwarzanie…',
     'demos.action.remove' => 'Usuń',
     'demos.showing' => 'Pokazano {shown} z {total, plural, one {# wgranego dema} other {# wgranych dem}}',
 

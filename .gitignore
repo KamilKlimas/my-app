@@ -18,5 +18,6 @@ notes/
 # Local drafts of agent playbooks for areas that aren't built yet
 .agents/drafts/
 
-# Uploaded demos (created by LocalDemoStorage at the first upload)
-storage/
+# Uploaded demos (LocalDemoStorage creates storage/demos); the empty folder is tracked so Docker does not create it as root
+storage/*
+!storage/.gitkeep

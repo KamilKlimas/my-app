@@ -47,14 +47,15 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 - User layers: `App\Model\User` and `Role`, `App\Repository\UserRepository` with `PdoUserRepository::findByEmail()` (case-insensitive), `findById()`, `create()` and `updateLocale()`,
   `App\Service\AuthService::authenticate()` and `register()`, and `AccountService::changeLocale()`. Routes are registered inside the `try` in `public/index.php`, after the services exist,
   because a controller factory (`fn () => new SecurityController(...)`) captures them when it is created.
-- The database schema has `users` and `maps` (`docker/db/001_create_users.sql`, `002_create_maps.sql`); only `PdoUserRepository` reads and writes `users`, called by `POST /login`, `POST /register` and `POST /locale`.
-  `docker/db/900_seed_demo_data.sql` runs after every migration and inserts six maps and two demo accounts (`ON CONFLICT DO NOTHING`,
+- The database schema has `users` and `maps` (`database/migrations/001_create_users.sql`, `002_create_maps.sql`, and `003_seed_maps.sql` with six maps); only `PdoUserRepository` reads and writes `users`, called by `POST /login`, `POST /register` and `POST /locale`.
+  `database/seeds/demo_accounts.sql` inserts two demo accounts; `bin/migrate.php` runs it only when `APP_ENV=dev` (`ON CONFLICT DO NOTHING`,
   so it can be re-run by hand). It holds only bcrypt hashes; the demo password is in the README.
 - PHPUnit 12 is installed as a dev dependency and configured in `phpunit.xml` (suite `tests/Unit`, fails on warnings,
   notices and deprecations). `tests/Unit/RoutingTest.php` covers the router (static, `{id}`, method, query string,
   route order, invalid controller, controller factories, the access check before the controller) through the fixtures `SpyController` and `InjectedController` in `tests/Unit/Fixture/`; `tests/Unit/Http/QueryTest.php`
   covers reading query parameters; `SessionTest.php` covers session access on a plain array and parsing `SESSION_SECURE`; `AccessGuardTest.php` covers every access level for a guest, a USER and an ADMIN; `CurrentUserTest.php` covers reading the user from the session id; `CsrfTest.php` covers the token and the POST check; `HttpExceptionTest.php` and `RedirectTest.php` cover status codes and local-only redirect targets;
   `tests/Unit/Database/DatabaseConfigTest.php` covers reading the `DB_*` variables and the DSN;
+  `MigrationPlanTest.php` the choice of pending migration files, `tests/Unit/EnvironmentTest.php` `APP_ENV`;
   `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`.
 - The only JavaScript is the theme: an inline anti-FOUC script in the header partial picks `data-theme` on `<html>`
   (saved `localStorage` `theme`, else `prefers-color-scheme`), and the module `public/js/theme.js` wires the Theme button.
@@ -93,13 +94,14 @@ Any other dependency needs the owner's approval.
 | `pgadmin-wdpai` | pgAdmin                                                           | http://localhost:5050 (`PGADMIN_PORT`)        |
 
 - `docker/php/Dockerfile` has two targets: `dev` (used by compose; `php.ini-development`, PHPUnit) and `prod` (`php.ini-production`, `composer install --no-dev`); shared limits live in `docker/php/duellab.ini`.
-- `./docker/db` is the Postgres init-script directory: its `.sql` files run in name order, only on an empty data directory.
-  The schema lives there as `NNN_verb_object.sql` (three digits); a schema change is a new file, never an edit of an
-  applied one. Every FK gets an explicit `ON DELETE` and a comment saying why. Strategy: `docs/architecture.md` → Migrations.
+- The schema lives in `database/migrations/NNN_verb_object.sql` (three digits); a schema change is a new file, never an edit of an
+  applied one. `bin/migrate.php` (`App\Database\MigrationRunner`) runs the files not yet in `schema_migrations`, each in its own
+  transaction with its row, under `pg_advisory_lock`; `docker/php/entrypoint.sh` calls it before `php-fpm` starts, and a failure stops the container.
+  `docker/db` holds only the database Dockerfile. Every FK gets an explicit `ON DELETE` and a comment saying why. Strategy: `docs/architecture.md` → Migrations.
 - Database data lives in the named volume `pg-data`, so it survives `docker compose down` and `up`. Because the volume
-  is no longer empty, a new init script in `docker/db/` does not run on its own; only `docker compose down -v` (wipes the data) resets it.
+  is no longer empty, a new migration still runs on the next `php` start (or `docker compose exec -T php php bin/migrate.php`); `docker compose down -v` (wipes the data) is only for a clean start.
 - The `php` service gets only `DB_HOST`, `DB_PORT` (fixed: `db`, `5432`) and `DB_NAME`, `DB_USER`, `DB_PASSWORD` (from the `POSTGRES_*`
-  values in `.env`) and `SESSION_SECURE` (default `0`), as an explicit `environment:` list, not `env_file`. It starts only after the `db` healthcheck (`pg_isready`) passes.
+  values in `.env`), `SESSION_SECURE` (default `0`) and `APP_ENV` (`dev` default, or `prod`; anything else stops the migration run), as an explicit `environment:` list, not `env_file`. It starts only after the `db` healthcheck (`pg_isready`) passes.
 
 ## Commands
 
@@ -109,6 +111,7 @@ docker compose ps                                              # what is running
 docker compose exec -T php php -l path/to/File.php             # syntax check, every changed PHP file
 docker compose exec -T php composer dump-autoload              # after changing autoload in composer.json
 docker compose exec -T php vendor/bin/phpunit                  # unit tests
+docker compose exec -T php php bin/migrate.php                # apply pending migrations (also runs on php start)
 docker compose logs -f php server                              # logs
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'   # SQL shell
 curl -i http://localhost:8080/demos/1                          # check a route and its status code
@@ -134,11 +137,14 @@ lang/                         pl.php, en.php: translation catalogues, identical 
 src/Http/                     App\Http\Query (typed $_GET access), Session (starts the session, typed $_SESSION access), Csrf (token, POST check), HttpException + BadRequest/Forbidden/NotFound/ServiceUnavailable
                               (400/403/404/503), Redirect (303 to a local path), Access (route levels), AccessGuard (checks them),
                               CurrentUser (the logged-in user from the session id)
-src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed
+src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed,
+                              MigrationPlan (pure choice of pending files), MigrationRunner; App\Environment (APP_ENV: dev|prod)
 src/Model/                    App\Model\*: User (readonly), Role (enum USER|ADMIN); no SQL
 src/Repository/               App\Repository\*: UserRepository (interface), PdoUserRepository; the only place with SQL
 src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings); depend on repository interfaces
-docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres init scripts)
+docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres Dockerfile)
+bin/migrate.php               CLI: applies pending migrations (and the demo accounts when APP_ENV=dev)
+database/migrations/          NNN_verb_object.sql, run in name order; database/seeds/ holds dev-only data
 docker-compose.yaml           services
 docs/                         product overview, architecture, roadmap, grading criteria
 public/AGENTS.md, src/AGENTS.md   extra rules for those folders (this file wins if they disagree)
@@ -174,7 +180,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 - `declare(strict_types=1);` in every class file and `public/index.php` (templates excluded).
 - Type every parameter, return value and property. Classes are `final` by default (`AppController` is the abstract base).
 - PSR-12 formatting. Short methods (aim for 20 lines or fewer); names describe responsibility.
-- No `die()`, `exit`, `var_dump` or `print_r` in committed code.
+- No `die()`, `exit`, `var_dump` or `print_r` in committed code; exception: a `bin/` CLI script ends with `exit(1)` on failure so the caller sees a non-zero status.
 - Controllers: no SQL, no HTML strings, no business rules. Mock arrays are the accepted exception for a page until the tables behind it exist.
 - No duplicated logic: a query, validation rule or HTML fragment has exactly one home (mock-stage exception:
   the `theme` key check in the header's anti-FOUC script and in `theme.js`, because the first must run before any file loads).
@@ -225,7 +231,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 
 Don't scaffold these ahead of time. The change that builds an item moves its rules into the sections above.
 
-- Database: the remaining tables from `docs/architecture.md`; a migration runner before the deploy; Mermaid ERD in the README and a full export in `database/duellab.sql`.
+- Database: the remaining tables from `docs/architecture.md`; Mermaid ERD in the README and a full export in `database/duellab.sql`.
 - The same layers (Controller → Service → Repository interface) for demos, hotspots and training sets, with "owner" checked on the record (`demos.user_id`), and `Unauthorized` (401) for `/api/*`.
 - JavaScript modules in `public/js/`, all network calls through one `api.js`; JSON API under `/api/`.
 - Uploads (demos, map radar images), the demo-parsing `worker`, `cron` jobs, e-mail through PHPMailer and Mailpit.

@@ -16,11 +16,11 @@ Status as of 2026-11-15 (end of week 2). Plan assumes about 8–10 hours a week.
   - Router: static route, `{id}` matching digits only, whitelisted query parameters; 404 for unknown paths and ids,
     400 for a query parameter that is not a string.
   - PostgreSQL with data in the `pg-data` volume; migrations `001_create_users`, `002_create_maps` and the seed
-    `900_seed_demo_data` load on an empty volume.
+    `900_seed_demo_data` loaded on an empty volume (since M3 a runner applies `database/migrations/`).
   - PHPUnit 12 in the `php` container with router and query tests.
   - `bot_place` checked in the game: works without a height correction (`architecture.md` → Open technical questions).
 - Open from M1: compare the radar calibration of de_ancient, de_anubis and de_dust2 with the game files.
-  Before the deploy (M3): a migration runner, and keeping the demo accounts out of production.
+  Done in M3 step 02: a migration runner, and demo accounts only with `APP_ENV=dev`.
 
 - M2 accounts (closed 2026-11-15, planned for week 3, so about a week ahead):
   - Registration, login and logout against the database: bcrypt through `password_hash()`/`password_verify()`, one generic

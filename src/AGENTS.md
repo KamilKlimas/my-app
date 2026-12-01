@@ -55,4 +55,4 @@ Login, sessions, CSRF, SQL and translations exist since M2; the upload rules app
   not logged in → 401 for `/api/*` or a redirect to `/login` for pages (400, 403 and 404 exist so far; `AccessGuard` throws the redirect and the 403). A failed database connection → 503.
 - Error statuses are thrown as `App\Http\HttpException` subclasses and rendered only in `public/index.php`;
   redirects are thrown as `App\Http\Redirect` (303, local paths only).
-- No `die()`, `exit`, `var_dump` or `print_r` in committed code. Errors end with a proper HTTP status and a user-friendly page.
+- No `die()`, `exit`, `var_dump` or `print_r` in committed code; exception: a `bin/` CLI script ends with `exit(1)` on failure so the caller sees a non-zero status. Errors end with a proper HTTP status and a user-friendly page.

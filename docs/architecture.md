@@ -243,17 +243,23 @@ This table is the source for the graded Mermaid ERD in `README.md`, written once
 
 ### Migrations
 
-- The schema is a set of numbered files `docker/db/NNN_verb_object.sql` (three digits, so name order equals number order).
-  Postgres runs them as init scripts, only when the `pg-data` volume is empty.
-- In development a schema change means `docker compose down -v` and a fresh start, which wipes the data. That does not work
-  on a server with real data, so before the deploy (M3) we decide on a small runner (a `schema_migrations` table that records
-  which files have been applied).
+- The schema is a set of numbered files `database/migrations/NNN_verb_object.sql` (three digits, so name order equals number order).
+  `bin/migrate.php` (`MigrationRunner`) runs the ones missing from the `schema_migrations` table, so a schema change needs
+  no `down -v` and works on a server with data. It is a PHP class, not a `psql` script, so the choice of pending files
+  (`MigrationPlan::pending()`) is a pure function covered by unit tests.
+- Each file runs in its own transaction together with its `schema_migrations` row (Postgres has transactional DDL), so a broken
+  file leaves the schema as it was and the run stops. `pg_advisory_lock` serialises two runners. The php entrypoint runs it
+  before `php-fpm`, so a deploy applies migrations by restarting the container.
+- A migration file contains no `BEGIN`/`COMMIT` and nothing that cannot run in a transaction (`CREATE INDEX CONCURRENTLY`); the runner wraps every file.
+- A migration that was applied is never edited; a missing applied file or a name outside `NNN_name.sql` stops the run.
+  There is no baseline: a database created by the old init scripts is recreated with `down -v`.
 - E-mail uniqueness ignores case through a unique index on `LOWER(email)`, so lookups must compare `LOWER(email)` to use it.
   Role and locale are `CHECK` lists, not lookup tables: two fixed values each, which no screen edits.
 - `maps.scale` only has to be positive (radar coordinates are divided by it). The 0.1–20 range belongs to the admin form.
-- Demo data lives in `900_seed_demo_data.sql`; the high number keeps it after every migration. It uses `ON CONFLICT DO NOTHING`,
-  so it can be re-run by hand. It contains demo accounts with a public password, so the production deploy (M3) must not
-  load it as is: split maps from accounts or skip the file.
+- Maps are reference data every environment needs, so they are a migration (`003_seed_maps.sql`); it runs once, recorded in `schema_migrations`.
+  Demo accounts (public password) live in `database/seeds/demo_accounts.sql`, which the runner executes after the migrations
+  only when `APP_ENV=dev`; it is idempotent and not recorded in `schema_migrations`. `APP_ENV` must be `dev` or `prod`
+  (like `SESSION_SECURE`, an unknown value stops the start). `docker-compose.yaml` is the dev file and defaults to `dev`; the production compose file must set `APP_ENV: prod` as a literal value, not from `.env` and not inherited from the dev file, so a forgotten variable can never load the demo accounts. The first production ADMIN is made by hand: register, then `UPDATE users SET role = 'ADMIN'`.
 
 ## Domain calculations
 

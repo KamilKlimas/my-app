@@ -88,8 +88,10 @@ nie są ani wygraną, ani przegraną.
    | `MAILPIT_PORT`             | nie      | `8025`     |
    | `PGADMIN_PORT`             | nie      | `5050`     |
    | `SESSION_SECURE`           | nie      | `0`        |
+   | `APP_ENV`                  | nie      | `dev`      |
 
    `SESSION_SECURE=1` dodaje do ciasteczka sesji flagę `Secure` (tylko HTTPS); w produkcji wymagane, lokalnie `0`.
+   `APP_ENV` to `dev` albo `prod` (inna wartość zatrzymuje start): tylko `dev` ładuje konta demo.
 
 2. Uruchom kontenery:
 
@@ -99,7 +101,7 @@ nie są ani wygraną, ani przegraną.
 
    Przy pierwszym starcie kontener `php` sam wykona `composer install`, jeśli brakuje katalogu `vendor/`.
    Kontener `php` startuje dopiero, gdy baza przejdzie healthcheck (`pg_isready`). Dostaje z `.env` tylko dane bazy
-   (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` jako `DB_NAME`, `DB_USER`, `DB_PASSWORD`) i `SESSION_SECURE`. Gdy baza nie działa,
+   (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` jako `DB_NAME`, `DB_USER`, `DB_PASSWORD`), `SESSION_SECURE` i `APP_ENV`. Gdy baza nie działa,
    każda strona zwraca 503, a przyczyna trafia do `docker compose logs php`.
    Compose buduje etap `dev` z `docker/php/Dockerfile` (błędy na stronie, PHPUnit). Obraz produkcyjny:
    `docker build -f docker/php/Dockerfile --target prod -t duellab-php-prod .` (`display_errors` wyłączone, błędy w logach, bez dev-zależności).
@@ -111,13 +113,16 @@ nie są ani wygraną, ani przegraną.
 | pgAdmin     | http://localhost:5050     |
 | PostgreSQL  | `localhost:5433`          |
 
-Dane bazy leżą w nazwanym wolumenie `pg-data`, więc przeżywają `docker compose down` i ponowne `up`. Schemat tworzą pliki
-`docker/db/NNN_*.sql`, wykonywane w kolejności nazw, ale tylko na pustym wolumenie. Po zmianie schematu trzeba więc zacząć
-od pustej bazy: `docker compose down -v` (**kasuje wszystkie dane**), a potem `docker compose up -d`.
+Dane bazy leżą w nazwanym wolumenie `pg-data`, więc przeżywają `docker compose down` i ponowne `up`. Schemat tworzą migracje
+`database/migrations/NNN_*.sql` (trzy cyfry, kolejność nazw). Runner `bin/migrate.php` zapisuje wykonane pliki w tabeli
+`schema_migrations` i przy każdym starcie kontenera `php` robi tylko brakujące, więc nowa migracja działa na bazie z danymi,
+bez `down -v`. Każdy plik idzie w osobnej transakcji razem z wpisem w `schema_migrations`; błąd cofa cały plik i zatrzymuje start.
+Ręcznie: `docker compose exec -T php php bin/migrate.php`.
 
-Po migracjach wykonuje się seed `docker/db/900_seed_demo_data.sql`. Numer 900 sprawia, że idzie po każdej migracji.
-Seed wstawia mapy `de_ancient`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage` i `de_nuke` z kalibracją radaru
-oraz dwa konta demo, którymi można się zalogować na `/login`:
+Mapy `de_ancient`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage` i `de_nuke` z kalibracją radaru to zwykła migracja
+(`003_seed_maps.sql`), więc są wszędzie. Dwa konta demo (`database/seeds/demo_accounts.sql`) runner ładuje tylko przy
+`APP_ENV=dev`; na produkcji ich nie ma. Pierwszego ADMIN-a na serwerze tworzysz ręcznie: zarejestruj konto przez `/register`,
+potem `UPDATE users SET role = 'ADMIN' WHERE LOWER(email) = LOWER('<e-mail>');` w `psql`. Konta demo na dev:
 
 | E-mail                 | Hasło      | Rola  |
 |------------------------|------------|-------|
@@ -160,8 +165,12 @@ Pełne konwencje i zasady dla agentów AI: [AGENTS.md](AGENTS.md).
 
 ```text
 .
+├── bin/                    # migrate.php: uruchamia migracje
+├── database/
+│   ├── migrations/         # NNN_*.sql: schemat i dane referencyjne (mapy)
+│   └── seeds/              # demo_accounts.sql: tylko APP_ENV=dev
 ├── docker/
-│   ├── db/                 # obraz PostgreSQL, skrypty init (.sql)
+│   ├── db/                 # obraz PostgreSQL
 │   ├── nginx/              # obraz i konfiguracja nginx
 │   └── php/                # obraz PHP-FPM, entrypoint (composer install)
 ├── docs/                   # opis produktu, architektura, roadmapa, kryteria oceny
@@ -175,13 +184,13 @@ Pełne konwencje i zasady dla agentów AI: [AGENTS.md](AGENTS.md).
 │   ├── controllers/        # App\Controller\*: AppController i kontrolery obszarów (Security: logowanie, rejestracja, wylogowanie; Locale: przełącznik PL/EN)
 │   ├── I18n/               # Locale (wybór języka), Translator (klucz → tekst)
 │   ├── Http/               # Query (odczyt $_GET i $_POST), Session, Csrf, CurrentUser (zalogowany z sesji), Access i AccessGuard (poziomy dostępu tras), wyjątki HTTP (400/403/404/503), Redirect (303)
-│   ├── Database/           # DatabaseConfig (zmienne DB_*), ConnectionFactory (PDO)
+│   ├── Database/           # DatabaseConfig (zmienne DB_*), ConnectionFactory (PDO), MigrationPlan i MigrationRunner (migracje)
 │   ├── Model/              # User, Role: obiekty danych bez SQL
 │   ├── Repository/         # UserRepository (interfejs), PdoUserRepository: jedyne miejsce z SQL
 │   ├── Service/            # AuthService (logowanie, reguły rejestracji), AccountService (język konta)
 │   ├── View/               # View: renderuje szablon z $e, $t, $lang i tokenem CSRF
 │   └── Routing.php         # router GET/POST z parametrami {param}, poziom dostępu każdej trasy, kontrolery z klasy albo fabryki
-├── tests/Unit/             # testy PHPUnit (router, Query, Session, Csrf, CurrentUser, AccessGuard, wyjątki HTTP, Redirect, DatabaseConfig, AuthService, AccountService, Locale, Translator)
+├── tests/Unit/             # testy PHPUnit (router, Query, Session, Csrf, CurrentUser, AccessGuard, wyjątki HTTP, Redirect, DatabaseConfig, MigrationPlan, Environment, AuthService, AccountService, Locale, Translator)
 ├── composer.json           # autoloading PSR-4, PHPUnit jako zależność dev
 ├── docker-compose.yaml     # usługi server, php, db, mailpit, pgadmin-wdpai
 ├── phpunit.xml             # konfiguracja testów

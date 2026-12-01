@@ -28,7 +28,7 @@ Entry point and frontend rules. They add to the root `AGENTS.md`; if the two eve
 
 ## JavaScript
 
-- Plain ES modules in `js/`, loaded by `partials/footer.html.php`; no libraries. A module must do nothing when its elements are missing (every page loads them all).
+- Plain ES modules in `js/`, loaded by `partials/footer.html.php` (`theme.js`, `demo-upload.js`; `demo-upload.js` imports `demo-status.js`, and both import `api.js`); no libraries. A module must do nothing when its elements are missing (every page loads them).
 - Network calls only through `js/api.js` (fetch, JSON, `X-CSRF-Token` from `<meta name="csrf-token">`, result `{ok, status, code, data}`); feature modules branch on status and code.
 - Every request shows a loading state (disabled button, "sending…"), a success state and an error state; messages live in one `role="status"` element (it is already a polite live region, so no extra `aria-live`), and an error moves focus to it. A 401 or 403 from `fetch` both mean "session expired".
 - Texts reach the script through `data-*` attributes rendered with `$t`; the script picks one by code and inserts it with `textContent`, never `innerHTML`.

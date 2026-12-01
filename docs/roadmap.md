@@ -1,6 +1,6 @@
 # DuelLab: roadmap
 
-Status as of 2026-11-15 (end of week 2). Plan assumes about 8–10 hours a week. Week 1 starts on 2026-11-02.
+Status as of 2026-12-01 (week 5). Plan assumes about 8–10 hours a week. Week 1 starts on 2026-11-02.
 <!-- TODO: add the submission deadline and demo date once known. -->
 
 ## Done
@@ -19,8 +19,7 @@ Status as of 2026-11-15 (end of week 2). Plan assumes about 8–10 hours a week.
     `900_seed_demo_data` loaded on an empty volume (since M3 a runner applies `database/migrations/`).
   - PHPUnit 12 in the `php` container with router and query tests.
   - `bot_place` checked in the game: works without a height correction (`architecture.md` → Open technical questions).
-- Open from M1: compare the radar calibration of de_ancient, de_anubis and de_dust2 with the game files.
-  Done in M3 step 02: a migration runner, and demo accounts only with `APP_ENV=dev`.
+- Open from M1: compare the radar calibration of de_ancient, de_anubis and de_dust2 with the game files (a new migration with `UPDATE`, now that the runner exists).
 
 - M2 accounts (closed 2026-11-15, planned for week 3, so about a week ahead):
   - Registration, login and logout against the database: bcrypt through `password_hash()`/`password_verify()`, one generic
@@ -32,24 +31,40 @@ Status as of 2026-11-15 (end of week 2). Plan assumes about 8–10 hours a week.
   - CSRF token checked centrally for every POST (403 on failure).
   - PL/EN from catalogues in `lang/` with ICU plurals, dates and numbers; the switch is saved in the session and for a logged-in user in `users.locale`.
   - Layers Controller → Service → Repository interface for users, wired by hand; PHPUnit: 157 tests.
-- Open from M2: "owner" of a demo is a check on the record (`demos.user_id`), not a route level; `/api/*` sends the CSRF token
-  in `X-CSRF-Token` and brings the 401 exception; an upload over `post_max_size` empties `$_POST` and would end as 403
-  (handle before the CSRF check); an e-mail to the owner of an address someone tried to register again, and a "show password" button (M6);
+- Open from M2 (the rest was done in M3): an e-mail to the owner of an address someone tried to register again, and a "show password" button (M6);
   the `/forgot-password` link and the planned `/password/forgot` need one address.
 
-## Current milestone: M3, first deploy and upload (week 4)
+- M3 first deploy and upload (closed 2026-12-01 except the live deploy; planned for week 4, so about a week late):
+  - Production configuration: PHP image targets `dev` and `prod` (no PHPUnit, `display_errors` off in prod), `.dockerignore`, `compose.production.yaml` with Caddy (HTTPS), nginx, PHP, the worker and PostgreSQL,
+    `docs/deployment.md` for the server. Run locally with `DOMAIN=localhost`; not on a server yet.
+  - Migration runner (`bin/migrate.php`, `schema_migrations`, a transaction and an advisory lock per run); the demo accounts are a dev-only seed (`APP_ENV=dev`).
+  - Table `demos` (status, progress, error code, CHECKs, FK with `ON DELETE`), "My demos" and the demo page read it; the owner is a condition in the SQL.
+  - Upload: `POST /demos` (form) and `POST /api/demos` (fetch), size and extension and `finfo` and `PBDEMS2` checks, random name, storage outside `public/`, 413 before the CSRF check, at most 3 active demos per user.
+  - JSON API under `/api/`: 401 instead of a redirect, errors as JSON, CSRF in `X-CSRF-Token`, `GET /api/demos/{id}/status`.
+  - Browser modules `api.js` (the only `fetch`), `demo-upload.js`, `demo-status.js`: upload without a reload and status polling with loading, success and error states.
+  - Worker (Python, `demoparser2`): claims the oldest `pending` demo with `FOR UPDATE SKIP LOCKED`, reads the header (the map), sets `ready` or `failed` with `invalid_header`, `parse_error` or `unknown_map`.
+  - Tests: PHPUnit 252, pytest 44.
+- Open from M3: the live deploy (a server, a domain, a certificate, the checks in `deployment.md`: first deploy, then the update with uploads and the worker, and a large upload from another network);
+  requeueing demos stuck in `processing` (cron, M6); `played_at` stays NULL (a CS2 header has no match date); a healthcheck on `php` before the worker starts;
+  worker memory for full parsing (M4); a per-user disk quota; the real client IP behind the proxy before any rate limit; one shared helper for `parse_url` in `Routing` and `ApiPath`.
 
-Exit criteria: the skeleton is deployed; demo upload, queue, worker with the parser, status polling.
+## Current milestone: M4, analysis (week 5 on)
+
+Exit criteria: see M4 in the table below. It starts with the live deploy from M3, because hosting problems are cheapest to find early.
+The first step is the deploy (a server, DNS, HTTPS, then the update with uploads and the worker), then the worker reads the whole demo (duels).
 
 ## Next milestones
 
 | Milestone | Weeks | Exit criteria |
 |-----------|-------|---------------|
-| M4 analysis | 5–6 | lost duels, diagnoses showing the measured value next to the threshold, Hotspots page with the database view, radar view; pattern check on 10 own demos |
-| M5 training | 7 | training sets, "Train this spot" from a hotspot, `.cfg` export with the export date stored, tests for the generator |
-| M6 admin and background | 8 | maps with radar upload, queue panel, CRON jobs, e-mail; before/after rate for each trained pattern |
-| M7 polish and docs | 9–10 | WCAG report, responsiveness, Security Bingo table, README with ERD, `.sql` export |
-| Buffer | 11–12 | fixes, demo rehearsal |
+| M4 analysis | 5–7 | the live deploy from M3, lost duels, diagnoses showing the measured value next to the threshold, Hotspots page with the database view, radar view; pattern check on 10 own demos |
+| M5 training | 8 | training sets, "Train this spot" from a hotspot, `.cfg` export with the export date stored, tests for the generator |
+| M6 admin and background | 9 | maps with radar upload, queue panel, CRON jobs (including requeueing stuck demos), e-mail; before/after rate for each trained pattern |
+| M7 polish and docs | 10–11 | WCAG report, responsiveness, Security Bingo table, README with ERD, `.sql` export |
+| Buffer | 12 | fixes, demo rehearsal |
+
+M3 ran a week over its plan, so M4 takes a third week and every later milestone moves one week; the buffer shrinks from two weeks to one.
+If time runs short, see the cut list below.
 
 ## If time runs short, cut in this order
 

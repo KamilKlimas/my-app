@@ -1,6 +1,6 @@
 # DuelLab: architecture
 
-Status: target design, last updated 2026-11-15 (end of M2). Parts not in the repository yet are marked *(planned)*.
+Status: target design, last updated 2026-12-01 (end of M3; the live deploy is still pending). Parts not in the repository yet are marked *(planned)*.
 This file records decisions and their reasons. Coding rules are in the `AGENTS.md` files.
 
 ## Why it looks like this
@@ -18,13 +18,66 @@ Undecided technical points are listed at the end of this file, in Open technical
 | `server` (nginx)                | serves `public/`, passes `.php` requests to `php:9000` | 8080      | exists    |
 | `php` (PHP 8.3 FPM)             | the web application                                   | —         | exists    |
 | `db` (PostgreSQL 17)            | data                                                  | 5433      | exists; data persists in the `pg-data` volume |
+| `worker` (Python)               | claims a demo from the queue and parses it, see Worker | —        | exists    |
 | `mailpit`                       | catches e-mail locally; SMTP at `mailpit:1025`        | 8025 (UI) | exists    |
 | `pgadmin-wdpai`                 | database browser, development only                    | 5050      | exists    |
-| worker                          | demo parser, separate container                       | —         | (planned) |
 | cron                            | scheduled jobs                                        | —         | (planned) |
 
-Services talk over the `pg-network` network by service name, so the app reaches the database at `db:5432`, not
+In production (`compose.production.yaml`, see Production below) the services are `caddy` (HTTPS), `server`, `php`, `worker` and `db`.
+
+Services talk over the `pg-network` network (`app-network` in production) by service name, so the app reaches the database at `db:5432`, not
 `localhost:5433`. Variables and ports are listed in `.env.example`.
+
+### Worker
+
+- A separate Python container (`worker/`), not PHP: the parser `demoparser2` is a Python package with a Rust core, and a long parse inside PHP-FPM would hold a process
+  and run into nginx timeouts. The queue is the `demos` table itself, with no broker (Redis, RabbitMQ): one component fewer, and the status the page shows is the queue state.
+- Claiming a demo is a short transaction. Two workers (or one worker twice) must never take the same demo; a plain `SELECT` then `UPDATE` is a check-then-act race
+  (the same shape as the e-mail check in registration), and `FOR UPDATE SKIP LOCKED` removes it: the second worker skips a locked row instead of waiting.
+  The transaction ends right after the status change, so the parse (seconds, later minutes) never holds a lock or an open transaction:
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant D as PostgreSQL
+    W->>D: BEGIN
+    W->>D: SELECT id, file_path FROM demos WHERE status = 'pending' ORDER BY uploaded_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+    W->>D: UPDATE demos SET status = 'processing', progress = 0 WHERE id = ?
+    W->>D: COMMIT
+    W->>W: check the file and read the header (outside the transaction)
+    W->>D: UPDATE demos SET status = 'ready', progress = 100, map_id, processed_at WHERE id = ? AND status = 'processing'
+```
+
+- The result `UPDATE` repeats `AND status = 'processing'`: when someone put the demo back to `pending` by hand meanwhile, the stale result is dropped (and logged) instead of overwriting it.
+- Today the worker reads only the header (the map name, via `parse_header()`); the duels are M4. Progress is coarse (0, 10 file checked, 50 header read, 100 ready). `played_at` stays NULL:
+  a CS2 header has no match date, and the file's date is the upload date, so a made-up value is worse than none (migration 005 relaxed the `ready` CHECK accordingly).
+- Errors become codes, not text: `invalid_header` (no `PBDEMS2\0` magic), `parse_error` (truncated or unreadable file, parser failure, a Rust panic, any unexpected exception in the worker's own code, so the demo never stays `processing` because of a bug),
+  `unknown_map` (the map is not in `maps`: `ready` would need a `map_id`, and M4 cannot use a demo without a radar calibration). The page turns each code into text through `demos.status.failed.<code>`.
+- A database error (`psycopg.Error`) is not a verdict on the demo: it propagates, the worker reconnects every 5 s and the demo stays `processing`. A worker killed after a claim (OOM, host restart) also leaves `processing`,
+  and nothing takes such rows until the requeue job (M6, see Scheduled jobs); by hand, `UPDATE demos SET status = 'pending', progress = 0 WHERE id = ... AND status = 'processing'`
+  (a `failed` row also needs `error_code = NULL, processed_at = NULL`, or the CHECKs refuse it).
+- Polling every 3 s (`POLL_SECONDS`) instead of `LISTEN/NOTIFY`: simpler, and a 3 s delay is invisible next to the page's own 3 s poll. NOTIFY is a possible improvement.
+  SIGTERM sets a flag: the worker finishes the demo it holds and exits (`stop_grace_period: 30s` in production).
+- It uses the same database user as `php` (an explicit list of `DB_*`). A separate role limited to `demos` and `maps` would be least privilege but needs a second secret and a role migration; out of scope for M3.
+- Resources: the header parse reads no bulk of the file, about 45 MB peak whatever the demo size, so production has `mem_limit: 256m`. Parsing the events in M4 is a different scale (reference: about twice the file size, up to about 1.4 GiB):
+  raise `mem_limit` and `stop_grace_period`, and cap the number of workers. The runtime image is about 890 MB (`demoparser2` pulls in pandas, polars and pyarrow).
+- `HeaderReader` checks the magic and that the file-info offset (int32 right after it) lies inside the file; a demo cut only in its last few bytes still passes, because the header is intact. Full parsing in M4 will catch it.
+- Known gap: the worker does not wait for `php`, so it may start before the migrations; a missing table only causes a reconnect, but a demo claimed before migration 005 could not be marked `unknown_map`.
+  The fix is a healthcheck on `php` plus `depends_on` (not done).
+
+### Production
+
+The files are ready and were run locally (`DOMAIN=localhost`); there is no live server yet. Commands and the server setup: `deployment.md`. Decisions that cannot be read from the files:
+
+- A standalone `compose.production.yaml`, not an override of the dev file (the lab's approach, and clearer at the demo); the price is repeated service definitions. Project name fixed (`name: duellab`), so volume names never change.
+- Caddy (`caddy:2-alpine`) terminates HTTPS and renews certificates by itself; nginx stays behind it and still serves static files and talks to PHP-FPM. Only Caddy publishes ports (80, 443); the database publishes 5432 on `127.0.0.1` only, for an SSH tunnel.
+- `APP_ENV: prod` and `SESSION_SECURE: "1"` are literals in the file, not read from `.env`: a forgotten variable can then never load the demo accounts (public password) or drop the cookie's `Secure` flag.
+  Database credentials use `${VAR:?}`, so a missing one stops `up` instead of starting with an empty password.
+- Images are immutable: `php` and `server` are built from the `prod` targets, with no bind mount of the source; `php` has no PHPUnit and `display_errors` off. `.dockerignore` keeps `.env`, `storage/` and `notes/` out of the build context.
+- Uploads live in the named volume `demo-storage`: `php` writes it (`/app/storage`), `worker` mounts it read-only (`/storage`) and reads as group `www-data` (`group_add: ["82"]`, also in the dev compose file) because `demos/` is created `0750`.
+- The upload size limit is a chain, each layer slightly above the previous: PHP 310 MB `post_max_size`, nginx 320 MB, Caddy 330 MiB; the application answers for ordinary oversized files. Exact bytes and the slow-link timeouts: `deployment.md`.
+- Behind Caddy and nginx PHP's `REMOTE_ADDR` is the Caddy container, not the visitor. Nothing uses the IP yet; before any login rate limit, nginx needs `set_real_ip_from` (the Docker network) and `real_ip_header X-Forwarded-For`.
+- Raw demos are not backed up (a user can upload again, and M6 deletes them after parsing); the database is, by `pg_dump` before each update.
 
 ### Database connection
 
@@ -145,11 +198,11 @@ public/index.php → src/Routing.php → controller → service → repository i
   URL gets 303 `/login` even for an id that does not exist, so 404 never tells a guest which ids are real. The guard reads the user
   through `CurrentUser` (session id → `findById()`, once per request); an id whose account is gone is dropped from the session
   instead of failing every request. Ownership of a record (`owner` below) is a check on the record, not the route,
-  and comes with the `demos` table (M3). Protected pages are not cached: the session sends `Cache-Control: no-store` on every page,
+  and since M3 is a condition in the demo queries. Protected pages are not cached: the session sends `Cache-Control: no-store` on every page,
   so "back" after logout does not show them.
 - Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: diagnosis, scenario generation,
   `.cfg` export, e-mail.
-- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`).
+- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`).
   Services depend on the interface, so unit tests swap in an in-memory double and need no database.
   Rows are mapped to `readonly` models by hand, which keeps types explicit and works with `readonly` (unlike `FETCH_CLASS`).
 - Objects are wired by hand in `public/index.php`. No DI container, because it is easier to explain at the demo.
@@ -202,7 +255,7 @@ sequenceDiagram
         A-->>B: {"data": {"status": "processing", "progress": 40}} (401 JSON for a guest, 404 JSON for a foreign id)
     end
     W->>D: claim one pending demo (transaction, FOR UPDATE SKIP LOCKED)
-    W->>D: store duels, set status = ready (or failed + reason)
+    W->>D: M3: read the header, set map_id and status = ready (or failed + error_code); M4 adds the duels
 ```
 
 The limit of 3 `pending`/`processing` demos per user throttles the worker queue, not total disk use: a user can still keep any number of finished demos. A hard quota would need `pg_advisory_xact_lock(user_id)` around a size sum plus the insert (future work; it would also close the small race that lets two parallel uploads exceed the limit by one).
@@ -240,7 +293,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | GET | `/admin/queue` | ADMIN | processing status | planned |
 | POST | `/admin/queue/{id:\d+}/retry` | ADMIN | retry a failed demo | planned |
 
-## Data model *(planned)*
+## Data model *(`users`, `maps` and `demos` exist, the rest is planned)*
 
 | Table | Holds | Foreign keys (ON DELETE, reason) |
 |-------|-------|----------------------------------|
@@ -256,7 +309,11 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `cron_runs` | job name, start, end, status, message | — |
 
 - View `v_death_hotspots`: lost duels grouped by user, map and grid cell, with the most common diagnosis. It feeds the Hotspots page.
-- Transactions: claiming a demo from the queue, and saving a training set with its items.
+- Transactions: claiming a demo from the queue (done, the worker; see Worker), and saving a training set with its items (planned).
+- Referential actions in use: `demos.user_id` CASCADE (deleting an account removes its demos), `demos.map_id` RESTRICT (a map that has demos cannot be deleted); each FK has its reason in a comment in the migration.
+- `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
+  The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 
@@ -285,6 +342,8 @@ This table is the source for the graded Mermaid ERD in `README.md`, written once
 - Radar position for a 1024 px radar image: `x = (world_x − pos_x) / scale`, `y = (pos_y − world_y) / scale`; scale linearly for other sizes.
 - Demos run at 64 ticks per second. The scenario spawn is the player's position and view at first contact minus 48 ticks (0.75 s); the bot stands where the killer was at first contact.
 - `.cfg` placement uses `bot_place`, which puts an existing, living bot where the player's crosshair ray hits the world. Each scenario is one line: `setpos x y z+50; setang 89 0 0; bot_place; setpos <spawn>; setang <view>`, where `x y z` is the killer's position from the demo (feet, same units as `getpos`). CS2 has no `wait` command, and the line works without one: the server applies the teleport before `bot_place` traces. Requires `sv_cheats 1`, so offline or private games only.
+- Parser facts for M4 (`demoparser2` 0.41.4, measured in M1): `player_death` with `player=["X","Y","Z","pitch","yaw"]` gives `attacker_*` and `user_*` in the units `setpos` uses; `distance` is in metres.
+  Kills from the warm-up are cut off after the last `round_announce_match_start`. Coaches (`Coach|...`) appear in the ticks and must be skipped.
 - The `.cfg` export is deterministic: the same training set always gives a byte-identical file, so it can be tested with exact expected output.
 
 ## Scheduled jobs *(planned)*
@@ -300,7 +359,8 @@ Each run is logged in `cron_runs`.
 
 ## Open technical questions
 
-- **Where diagnosis runs:** in the parser worker, or in PHP from the raw duel data the worker stores. Undecided. PHP would keep the rules unit-tested with PHPUnit and explainable at the demo.
+- **Where diagnosis runs:** in the parser worker, or in PHP from the raw duel data the worker stores. Undecided, to settle at the start of M4 together with the data format the worker writes (a `duels` table with raw measurements). PHP would keep the rules unit-tested with PHPUnit and explainable at the demo.
 - **`bot_place` accuracy and height offset:** checked in CS2 on de_mirage (2026-11-12): works, no correction needed. Bot feet vs target height: crate 0.1, plank on a crate 0.1, flat ground 1.5, stairs 3.7 units (the hull rests on the higher step). Horizontally the bot lands under the crosshair; the theoretical error is about 3 units, because pitch stops at 89°. Open: which way the placed bot faces. `setpos_player` and `ent_setang` exist but were not needed. `getpos` inside the same `.cfg` still prints the old position, so measure by hand afterwards.
-- **Visibility data:** does the parser expose "spotted" flags or line of sight? Without them, "first contact" needs another method.
+- **Visibility data (answered in M1):** the parser gives only the radar flags `spotted` and `approximate_spotted_by`, no line of sight. "First contact" and "trainable" are therefore based on those flags; the exact rule is defined in M4.
+- **Worker memory for full parsing:** the M3 worker needs about 45 MB; parsing the events needs up to about 1.4 GiB for a large demo (M4: measure, then set `mem_limit`, the worker count and `stop_grace_period`).
 - **Writing into the CS2 folder:** Chrome may block writing to the Steam folder; the fallback is a normal download.

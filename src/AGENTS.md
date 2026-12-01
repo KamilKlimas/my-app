@@ -1,7 +1,8 @@
 # AGENTS.md: src/
 
 Backend rules. They add to the root `AGENTS.md`; if the two ever disagree, the root file wins.
-Login, sessions, CSRF, SQL and translations exist since M2; the upload rules apply once uploads exist (see the Roadmap in the root file).
+Login, sessions, CSRF, SQL and translations exist since M2; uploads, the JSON API and the demo queue since M3.
+The Python worker is not part of `src/`: it is described in the root `AGENTS.md` (Current state) and `docs/architecture.md` (Worker).
 
 ## Responsibilities
 
@@ -49,6 +50,8 @@ Login, sessions, CSRF, SQL and translations exist since M2; the upload rules app
 - Uploads: `DemoUploadService` checks the size, the extension (whitelist), the real MIME type with `finfo` and the `PBDEMS2` header, and returns an `UploadResult` (the new demo id, or an error code from `DemoUploadService::ERROR_CODES`), as `AuthService::register()` returns codes.
   Writing the file is behind the `DemoStorage` interface (`LocalDemoStorage`: random name, `storage/` outside `public/`), so unit tests never touch the disk.
   Order: file first, then the row; a failed insert deletes the file. Only the relative path (`demos/<32 hex>.dem`) goes into the database.
+  PHP inserts the row as `pending` and never changes `status`, `progress`, `map_id` or `error_code` afterwards: from `processing` on, the worker is the only writer.
+  PHP only reads those columns (`DemoService::statusFor()`, the list); a new `error_code` also needs its `demos.status.failed.<code>` keys in both catalogues, because the list throws `MissingTranslation` otherwise.
   The controller passes `App\Http\UploadedFile` (built from `$_FILES`; a non-scalar entry such as `demo[]` → 400), never the raw array.
 
 ## Routes and errors

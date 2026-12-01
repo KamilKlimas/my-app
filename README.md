@@ -8,13 +8,20 @@ po laboratorium, bez frameworków PHP i CSS.
 
 ## Stan projektu
 
-Po etapie M2 (konta) działają rejestracja, logowanie i wylogowanie na danych z bazy, sesja (regenerowane id, ciasteczko
+Po etapie M3 (upload i worker) oraz M2 (konta) działają rejestracja, logowanie i wylogowanie na danych z bazy, sesja (regenerowane id, ciasteczko
 `HttpOnly`, `SameSite=Lax`), role USER i ADMIN, CSRF na każdym POST i tłumaczenia PL/EN. Każda trasa ma poziom dostępu
 (akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z demami, hotspotami,
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
 Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki, kolumny „wynik” i „przegrane pojedynki”, filtr `?outcome=` i lista pojedynków na stronie dema to nadal dane przykładowe do M4 (zależą od tabeli `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
-Upload dema: formularz na `/demos` wysyła `POST /demos`. Serwer sprawdza rozszerzenie `.dem`, rozmiar (do 300 MB), typ przez `finfo` i nagłówek `PBDEMS2`, zapisuje plik pod losową nazwą w `storage/demos/` (poza `public/`, katalog jest w `.gitignore`) i dodaje rekord `pending` (w bazie tylko ścieżka względna). Maksymalnie 3 dema naraz w kolejce (`pending` + `processing`) na użytkownika. Sukces to przekierowanie na `/demos?uploaded=1`, błąd to 422 z komunikatem, ciało większe niż `post_max_size` to 413. Limity: nginx 320 MB, PHP 310 MB (`docker/php/duellab.ini`), kod 300 MB; po zmianie trzeba przebudować obrazy (`docker compose up --build -d`).
+Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny kontener `worker` (Python, `demoparser2`) co 3 s bierze z bazy najstarsze demo `pending`
+(w transakcji z `FOR UPDATE SKIP LOCKED`, więc dwa workery nigdy nie wezmą tego samego), czyta nagłówek pliku i zapisuje mapę. Błąd to kod: `invalid_header` (to nie jest demo),
+`parse_error` (plik uszkodzony lub obcięty) albo `unknown_map` (mapy nie ma w tabeli `maps`). Pojedynki worker zacznie wyciągać w M4. Status widać na `/demos` i odświeża się sam, bez przeładowania strony.
+
+Wdrożenie na serwer (Caddy z HTTPS → nginx → PHP → PostgreSQL + worker) opisuje [docs/deployment.md](docs/deployment.md); pliki są gotowe (`compose.production.yaml`) i sprawdzone lokalnie,
+**publicznego adresu jeszcze nie ma** (brak serwera), więc link do działającej aplikacji pojawi się tutaj po pierwszym deployu.
+
+Upload dema: formularz na `/demos` wysyła `POST /api/demos` przez `fetch` (a bez JS zwykły `POST /demos`). Serwer sprawdza rozszerzenie `.dem`, rozmiar (do 300 MB), typ przez `finfo` i nagłówek `PBDEMS2`, zapisuje plik pod losową nazwą w `storage/demos/` (poza `public/`, katalog jest w `.gitignore`) i dodaje rekord `pending` (w bazie tylko ścieżka względna). Maksymalnie 3 dema naraz w kolejce (`pending` + `processing`) na użytkownika. Przez `fetch` sukces to 202 i nowy wiersz w tabeli bez przeładowania; bez JS to 303 na `/demos?uploaded=1`. Błąd to 422 z kodem i komunikatem, ciało większe niż `post_max_size` to 413. Limity: nginx 320 MB, PHP 310 MB (`docker/php/duellab.ini`), kod 300 MB; po zmianie trzeba przebudować obrazy (`docker compose up --build -d`).
 
 **Motyw jasny i ciemny:** przycisk w nagłówku przełącza `data-theme` na `<html>`, a wybór zapisuje się w `localStorage`
 (klucz `theme`). Bez zapisanego wyboru obowiązuje ustawienie systemu (`prefers-color-scheme`). Powrót do ustawienia
@@ -39,6 +46,7 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `POST /logout`     | `SecurityController::logout`   | wylogowanie: niszczy sesję i ciasteczko, 303 na `/login` |
 | `POST /locale`     | `LocaleController::change`     | przełącznik PL/EN: język do sesji (zalogowanemu też do konta), 303 z powrotem na stronę; inny język niż `pl`/`en` → 400 |
 | `/demos`           | `DemoController::index`        | moje dema z bazy (tylko własne), tabela z filtrem `?map=`; statystyki i `?outcome=` na razie przykładowe |
+| `POST /demos`      | `DemoController::upload`       | upload formularzem (bez JS): sukces → 303 na `/demos?uploaded=1`, błąd walidacji → 422 z komunikatem, ciało większe niż `post_max_size` → 413 |
 | `/demos/{id}`      | `DemoController::show`         | szczegóły gotowego dema; cudze, nieistniejące lub niegotowe id → 404 |
 | `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa    |
 | `/training`        | `TrainingController::index`    | zestawy treningowe                             |
@@ -48,7 +56,7 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | każda inna         | `DefaultController::error`     | strona 404                                     |
 
 Dostęp: `/login` i `/register` (GET i POST) tylko dla gościa (zalogowany → 303 na `/demos`); `/demos`, `/demos/{id}`, `/hotspots`,
-`/training` dla zalogowanego (gość → 303 na `/login`); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
+`/training`, `POST /demos` i `/api/demos…` dla zalogowanego (gość: strona → 303 na `/login`, `/api` → 401 JSON); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
 `/`, `POST /logout` i `POST /locale` dla każdego. Sprawdza to `AccessGuard` przed kontrolerem, więc ukryty link to nie jedyna ochrona.
 
 Ścieżki `/api/*` odpowiadają JSON-em, także błędami: `{"data": {...}}` albo `{"error": {"code": "not_found", "status": 404}}` (401 zamiast przekierowania, 403, 404, 400, 413, 503).
@@ -71,8 +79,10 @@ nie są ani wygraną, ani przegraną.
 | Backend         | PHP 8.3 (PHP-FPM), własny router i kontrolery         |
 | Frontend        | HTML, czysty CSS                                     |
 | Serwer HTTP     | nginx                                                |
-| Baza danych     | PostgreSQL 17 (PDO, zapytania przygotowane; dziś tabele `users` i `maps`) |
-| Narzędzia       | Composer (autoloading PSR-4), PHPUnit 12, Mailpit, pgAdmin |
+| Baza danych     | PostgreSQL 17 (PDO, zapytania przygotowane; dziś tabele `users`, `maps` i `demos`) |
+| Worker          | Python 3.13, `demoparser2`, `psycopg` 3 (katalog `worker/`)  |
+| Produkcja       | Caddy (HTTPS) przed nginx, `compose.production.yaml`  |
+| Narzędzia       | Composer (autoloading PSR-4), PHPUnit 12, pytest (worker), Mailpit, pgAdmin |
 | Konteneryzacja  | Docker, Docker Compose                               |
 
 ## Szybki start
@@ -82,6 +92,8 @@ nie są ani wygraną, ani przegraną.
    ```bash
    cp .env.example .env
    ```
+
+   Na Linuksie nadaj użytkownikowi PHP prawo zapisu do `storage/`: `sudo chown 82:82 storage` (Docker Desktop na Windows i macOS nie wymaga nic).
 
    Wartości z przykładu wystarczą do pracy lokalnej. Zmienne:
 
@@ -98,6 +110,7 @@ nie są ani wygraną, ani przegraną.
    | `PGADMIN_PORT`             | nie      | `5050`     |
    | `SESSION_SECURE`           | nie      | `0`        |
    | `APP_ENV`                  | nie      | `dev`      |
+   | `DOMAIN`                   | tylko `compose.production.yaml` | — (`.env.example` ma `localhost`) |
 
    `SESSION_SECURE=1` dodaje do ciasteczka sesji flagę `Secure` (tylko HTTPS); w produkcji wymagane, lokalnie `0`.
    `APP_ENV` to `dev` albo `prod` (inna wartość zatrzymuje start): tylko `dev` ładuje konta demo.
@@ -108,6 +121,7 @@ nie są ani wygraną, ani przegraną.
    docker compose up --build -d
    ```
 
+   Pierwsze budowanie trwa dłużej (obraz workera ma około 890 MB: `demoparser2` ciągnie pandas, polars i pyarrow).
    Przy pierwszym starcie kontener `php` sam wykona `composer install`, jeśli brakuje katalogu `vendor/`.
    Kontener `php` startuje dopiero, gdy baza przejdzie healthcheck (`pg_isready`). Dostaje z `.env` tylko dane bazy
    (`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` jako `DB_NAME`, `DB_USER`, `DB_PASSWORD`), `SESSION_SECURE` i `APP_ENV`. Gdy baza nie działa,
@@ -140,11 +154,18 @@ potem `UPDATE users SET role = 'ADMIN' WHERE LOWER(email) = LOWER('<e-mail>');` 
 
 Hasło jest publiczne, więc służy tylko do demo. W bazie leży wyłącznie jego hash.
 
+Szybki sprawdzian po starcie: zaloguj się kontem demo na http://localhost:8080, wgraj plik `.dem` na `/demos`; wiersz pojawi się jako „W kolejce” i po chwili zmieni się na „Gotowe” z nazwą mapy.
+Demo weź własne (z folderu `game/csgo/replays` w CS2) albo mecz z HLTV. Plik `tests/Unit/Fixture/valid.dem` przechodzi kontrole uploadu, ale kończy jako „Błąd” (`parse_error`), więc pokazuje ścieżkę porażki.
+Wgrane pliki leżą w `storage/demos/` (poza `public/`, w `.gitignore`).
+
 ## Przydatne polecenia
 
 ```bash
 docker compose ps                                   # stan kontenerów
 docker compose logs -f php server                   # logi
+docker compose logs -f worker                       # co worker robi: demo N: claimed / ready / failed (kod)
+docker compose up -d --scale worker=2               # drugi worker (każde demo dostaje tylko jeden)
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT id, status, progress, error_code, map_id FROM demos ORDER BY id"'
 docker compose exec -T php php -l src/Routing.php   # sprawdzenie składni pliku PHP
 docker compose exec -T php composer dump-autoload   # po zmianie autoloadingu
 curl -i http://localhost:8080/demos/1               # sprawdzenie trasy i kodu odpowiedzi
@@ -159,6 +180,18 @@ docker compose exec -T php vendor/bin/phpunit
 ```
 
 Test kończy się porażką także wtedy, gdy kod wywoła warning, notice albo deprecation PHP.
+
+Worker ma osobne testy (pytest, `worker/tests/`, bez bazy). Uruchamia je etap `test` obrazu workera:
+
+```bash
+docker build -q --target test -t duellab-worker-test worker && docker run --rm duellab-worker-test
+```
+
+## Wdrożenie
+
+Serwer, pierwszy start, aktualizacja z kopią bazy, przywracanie i uprawnienia do uploadów: [docs/deployment.md](docs/deployment.md).
+Produkcja używa osobnego pliku `compose.production.yaml` (`docker compose -f compose.production.yaml up -d --build`) z `APP_ENV=prod`,
+więc kont demo tam nie ma; pierwszego ADMIN-a tworzysz ręcznie (opis wyżej i w pliku wdrożeniowym). Stan: pliki gotowe, żywego wdrożenia jeszcze nie było.
 
 ## Zasady developmentu
 
@@ -175,33 +208,37 @@ Pełne konwencje i zasady dla agentów AI: [AGENTS.md](AGENTS.md).
 ```text
 .
 ├── bin/                    # migrate.php: uruchamia migracje
+├── compose.production.yaml # stos produkcyjny: Caddy, nginx, PHP, worker, baza
 ├── database/
 │   ├── migrations/         # NNN_*.sql: schemat i dane referencyjne (mapy)
 │   └── seeds/              # demo_accounts.sql: konta i kilka dem (ready/failed), tylko APP_ENV=dev
 ├── docker/
+│   ├── caddy/              # Caddyfile: HTTPS i limit rozmiaru ciała (produkcja)
 │   ├── db/                 # obraz PostgreSQL
 │   ├── nginx/              # obraz i konfiguracja nginx
-│   └── php/                # obraz PHP-FPM, entrypoint (composer install)
-├── docs/                   # opis produktu, architektura, roadmapa, kryteria oceny
+│   └── php/                # obraz PHP-FPM (cele dev i prod), entrypoint (migracje, composer install), duellab.ini
+├── docs/                   # opis produktu, architektura, roadmapa, kryteria oceny, wdrożenie
 ├── lang/                   # katalogi tłumaczeń pl.php i en.php (te same klucze)
 ├── public/                 # document root nginx
 │   ├── css/                # variables → base → layout → components → demos → states → responsive
-│   ├── js/                 # moduły przeglądarki (theme.js)
+│   ├── js/                 # moduły przeglądarki: theme.js, api.js (jedyny fetch), demo-upload.js, demo-status.js
 │   ├── index.php           # front controller, rejestracja tras
-│   └── views/              # szablony stron + partials/ (header, footer, upload-form, csrf-field)
+│   └── views/              # szablony stron + partials/ (header, footer, upload-form, demo-row, csrf-field)
 ├── src/
-│   ├── controllers/        # App\Controller\*: AppController i kontrolery obszarów (Security: logowanie, rejestracja, wylogowanie; Locale: przełącznik PL/EN)
+│   ├── controllers/        # App\Controller\*: AppController i kontrolery obszarów (Security: logowanie, rejestracja, wylogowanie; Locale: przełącznik PL/EN; Demo: lista, szczegóły, upload); Api/: kontrolery JSON
 │   ├── I18n/               # Locale (wybór języka), Translator (klucz → tekst)
-│   ├── Http/               # Query (odczyt $_GET i $_POST), Session, Csrf, CurrentUser (zalogowany z sesji), Access i AccessGuard (poziomy dostępu tras), wyjątki HTTP (400/403/404/503), Redirect (303)
+│   ├── Http/               # Query (odczyt $_GET i $_POST), Session, Csrf, CurrentUser (zalogowany z sesji), Access i AccessGuard (poziomy dostępu tras), wyjątki HTTP (400/401/403/404/413/503), ApiPath i JsonResponse (odpowiedzi JSON), UploadedFile i RequestSizeGuard (upload), Redirect (303)
 │   ├── Database/           # DatabaseConfig (zmienne DB_*), ConnectionFactory (PDO), MigrationPlan i MigrationRunner (migracje)
-│   ├── Model/              # User, Role: obiekty danych bez SQL
-│   ├── Repository/         # UserRepository (interfejs), PdoUserRepository: jedyne miejsce z SQL
-│   ├── Service/            # AuthService (logowanie, reguły rejestracji), AccountService (język konta)
+│   ├── Model/              # User, Role, Demo, DemoStatus: obiekty danych bez SQL
+│   ├── Repository/         # UserRepository, DemoRepository (interfejsy), ich implementacje Pdo*: jedyne miejsce z SQL
+│   ├── Service/            # AuthService, AccountService, DemoService (dema użytkownika, status), DemoUploadService (reguły uploadu), DemoStorage i LocalDemoStorage (pliki w storage/)
 │   ├── View/               # View: renderuje szablon z $e, $t, $lang i tokenem CSRF
 │   └── Routing.php         # router GET/POST z parametrami {param}, poziom dostępu każdej trasy, kontrolery z klasy albo fabryki
-├── tests/Unit/             # testy PHPUnit (router, Query, Session, Csrf, CurrentUser, AccessGuard, wyjątki HTTP, Redirect, DatabaseConfig, MigrationPlan, Environment, AuthService, AccountService, Locale, Translator)
+├── storage/                # wgrane dema (storage/demos/<hex>.dem), w .gitignore, poza public/
+├── tests/Unit/             # testy PHPUnit (router, Query, Session, Csrf, CurrentUser, AccessGuard, wyjątki HTTP, Redirect, JSON API, upload, DatabaseConfig, MigrationPlan, Environment, AuthService, AccountService, DemoService, DemoUploadService, Locale, Translator)
+├── worker/                 # worker Pythona: Dockerfile, duellab_worker/ (kolejka, nagłówek dema), tests/ (pytest)
 ├── composer.json           # autoloading PSR-4, PHPUnit jako zależność dev
-├── docker-compose.yaml     # usługi server, php, db, mailpit, pgadmin-wdpai
+├── docker-compose.yaml     # usługi server, php, db, worker, mailpit, pgadmin-wdpai
 ├── phpunit.xml             # konfiguracja testów
 └── README.md
 ```

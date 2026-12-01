@@ -8,13 +8,14 @@
 
 DuelLab is a web app for Counter-Strike 2 players. A user uploads a match demo (`.dem`), a worker parses it,
 the app finds the duels the user lost, diagnoses why, and generates practice scenarios exported as a CS2 config file (`.cfg`).
+Today the pipeline runs as far as "upload, queue, the worker reads the demo's map"; the duels and everything after them come with M4.
 
 Graded university course project (Politechnika Krakowska), built lab by lab:
 - **No frameworks.** Routing, controllers and views are our own code.
 - **The owner must explain every line at the demo.** Prefer small, readable changes; clever ones are acceptable with an explanation.
 - **Build only what the current task needs.** Don't scaffold Roadmap items ahead of time.
 
-## Current state (after M2: accounts; lab 5: light and dark theme)
+## Current state (after M3: demo upload and worker, production files ready; M2: accounts; lab 5: light and dark theme)
 
 - The hotspots, training and admin pages render hard-coded mock data defined in the controllers; their tables come
   with later milestones. `/demos` and `/demos/{id}` read the logged-in user's demos from `demos` through `DemoService`; the stats, the score and lost-duels columns, the `?outcome=` filter and the duel list on the demo page stay mock until M4 (they need `duels`). `/demos?map=` filters on real data. The list is ordered newest upload first. The header shows the logged-in user from the database: every page controller gets `CurrentUser` through a factory and passes `'user' => $this->currentUser->user()`.
@@ -55,10 +56,11 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 - PHPUnit 12 is installed as a dev dependency and configured in `phpunit.xml` (suite `tests/Unit`, fails on warnings,
   notices and deprecations). `tests/Unit/RoutingTest.php` covers the router (static, `{id}`, method, query string,
   route order, invalid controller, controller factories, the access check before the controller) through the fixtures `SpyController` and `InjectedController` in `tests/Unit/Fixture/`; `tests/Unit/Http/QueryTest.php`
-  covers reading query parameters; `SessionTest.php` covers session access on a plain array and parsing `SESSION_SECURE`; `AccessGuardTest.php` covers every access level for a guest, a USER and an ADMIN; `CurrentUserTest.php` covers reading the user from the session id; `CsrfTest.php` covers the token and the POST check; `HttpExceptionTest.php` and `RedirectTest.php` cover status codes and local-only redirect targets;
+  covers reading query parameters; `SessionTest.php` covers session access on a plain array and parsing `SESSION_SECURE`; `AccessGuardTest.php` covers every access level for a guest, a USER and an ADMIN; `CurrentUserTest.php` covers reading the user from the session id; `CsrfTest.php` covers the token and the POST check; `HttpExceptionTest.php` and `RedirectTest.php` cover status codes and local-only redirect targets; `ApiPathTest.php`, `JsonResponseTest.php`, `RequestSizeGuardTest.php` and `UploadedFileTest.php` cover the JSON API and the upload input;
   `tests/Unit/Database/DatabaseConfigTest.php` covers reading the `DB_*` variables and the DSN;
   `MigrationPlanTest.php` the choice of pending migration files, `tests/Unit/EnvironmentTest.php` `APP_ENV`;
-  `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`; `DemoServiceTest.php` covers listing, the map filter, the owner check and map names against `Fixture/InMemoryDemoRepository.php`.
+  `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`; `DemoServiceTest.php` covers listing, the map filter, the owner check, map names and the status payload against `Fixture/InMemoryDemoRepository.php`; `DemoUploadServiceTest.php` covers every upload rule against `Fixture/FakeDemoStorage.php` and the small `.dem` fixtures.
+  The Python worker has its own pytest suite in `worker/tests/` (no database), run in the `test` stage of `worker/Dockerfile` (see Commands).
 - JavaScript is plain ES modules in `public/js/`, loaded by the footer partial: `theme.js`; `api.js` (the only code that calls `fetch`: same-origin cookie,
   `X-CSRF-Token` from `<meta name="csrf-token">`, JSON read only for `application/json`, always resolves to `{ok, status, code, data}`; status 0 + code `network` when there was no answer);
   `demo-upload.js` (the upload form posts to `POST /api/demos` without a reload, disables the button while sending, checks extension and size first, shows messages in a `role="status"` element (an error takes focus; 401 and 403 both read as "session expired"), refocuses the file input after a success);
@@ -78,6 +80,16 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   so the app, not nginx, answers for everything up to 320 MB. A body larger than `post_max_size` empties `$_POST`, so `RequestSizeGuard` in `public/index.php` compares `CONTENT_LENGTH`
   with it before `Csrf::verifyRequest()` and throws `PayloadTooLarge` (413); only a body above 320 MB gets nginx's own 413 page. `display_startup_errors = Off` in `docker/php/duellab.ini`,
   because PHP's "POST Content-Length exceeds the limit" warning would otherwise be printed before the session starts.
+- The queue and the worker: a demo goes `pending → processing → ready | failed`. The worker (`worker/`, `DemoQueue.claim()`) takes the oldest `pending` row in a short transaction
+  (`SELECT … FOR UPDATE SKIP LOCKED`, then `UPDATE … 'processing'`, committed at once), so two workers never get the same demo. It parses outside the transaction (`HeaderReader`:
+  the `PBDEMS2\0` magic and the file-info offset, then `demoparser2` `parse_header()`), and writes the result in a separate `UPDATE … WHERE status = 'processing'`.
+  M3 reads only the header (the map name); the duels are M4. Progress is coarse: 0, 10 (file checked), 50 (header read), 100 (`ready`). `played_at` stays NULL because a CS2 header has no match date.
+  Error codes: `invalid_header` (not a demo), `parse_error` (truncated, unreadable, parser failure), `unknown_map` (the map is not in `maps`); each has a `demos.status.failed.<code>` pair in both catalogues
+  and a new code needs a migration (the `error_code` CHECK) and those keys. The worker polls every 3 s (`POLL_SECONDS`), stops cleanly on SIGTERM and reconnects to the database every 5 s when the connection drops.
+  A worker killed mid-demo leaves it `processing`: nothing takes `processing` rows until the M6 requeue job (by hand: `UPDATE demos SET status = 'pending', progress = 0 WHERE id = … AND status = 'processing'`).
+- Production: `compose.production.yaml` (standalone, project `duellab`) runs Caddy (automatic HTTPS) → nginx → PHP-FPM → PostgreSQL plus the worker,
+  a named volume `demo-storage` for uploads (php read-write, worker read-only) and only Caddy (and the database on `127.0.0.1`) publishing ports. The files are ready and the stack runs locally with `DOMAIN=localhost`,
+  but the **live deploy has not happened yet** (no server): the procedure is `docs/deployment.md`, and the first item of the next milestone.
 - Other forms in the templates (`/admin/maps`, delete demo, ...) post to routes that don't exist yet, so with a valid token they get 404.
 - `/` only redirects (see route access); `/demos` is "My demos"
   (stats, quick upload, table filtered by `?map=` and `?outcome=`). Unknown URLs render the `error` page (404) with the shared partials;
@@ -108,14 +120,17 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 ## Stack and services
 
 PHP 8.3 (FPM on Alpine, with `intl` and full ICU data) behind nginx, PostgreSQL 17, plain CSS, Docker Compose for everything; no frontend or CSS libraries.
+The demo worker is Python 3.13 (`worker/`). On a server Caddy sits in front of nginx (`compose.production.yaml`).
 Composer handles PSR-4 autoloading (`App\Tests\` → `tests/` only in `autoload-dev`) and the dev dependency PHPUnit. Allowed packages when needed: `phpunit/phpunit` (dev), `phpmailer/phpmailer`.
-Any other dependency needs the owner's approval.
+The worker's pinned packages are `demoparser2` and `psycopg[binary]` (runtime), `pytest` (test stage only); `worker/constraints.txt` is the exact `pip freeze` of the runtime image.
+Any other dependency, in PHP or Python, needs the owner's approval.
 
 | Service         | Purpose                                                           | Local address (default port, `.env` variable) |
 |-----------------|-------------------------------------------------------------------|-----------------------------------------------|
 | `server`        | nginx; serves `public/`, passes `*.php` to `php:9000`             | http://localhost:8080 (`APP_PORT`)            |
 | `php`           | PHP-FPM; runs `composer install` on start if `vendor/` is missing | —                                             |
 | `db`            | PostgreSQL 17                                                     | localhost:5433 (`POSTGRES_PORT`)              |
+| `worker`        | Python; claims the oldest `pending` demo, reads its header, sets `ready` or `failed` | —                          |
 | `mailpit`       | catches outgoing e-mail                                           | http://localhost:8025 (`MAILPIT_PORT`)        |
 | `pgadmin-wdpai` | pgAdmin                                                           | http://localhost:5050 (`PGADMIN_PORT`)        |
 
@@ -128,6 +143,10 @@ Any other dependency needs the owner's approval.
   is no longer empty, a new migration still runs on the next `php` start (or `docker compose exec -T php php bin/migrate.php`); `docker compose down -v` (wipes the data) is only for a clean start.
 - The `php` service gets only `DB_HOST`, `DB_PORT` (fixed: `db`, `5432`) and `DB_NAME`, `DB_USER`, `DB_PASSWORD` (from the `POSTGRES_*`
   values in `.env`), `SESSION_SECURE` (default `0`) and `APP_ENV` (`dev` default, or `prod`; anything else stops the migration run), as an explicit `environment:` list, not `env_file`. It starts only after the `db` healthcheck (`pg_isready`) passes.
+- The `worker` service gets its own explicit `environment:` list (`DB_*` as for `php`, `STORAGE_ROOT=/storage`) and `./storage` mounted read-only; it starts after the `db` healthcheck and restarts unless stopped.
+  `POLL_SECONDS` (default 3 s) is read by `config.py` but compose does not pass it. Both compose files set `group_add: ["82"]` (the `www-data` group): `php` creates `storage/demos` with mode `0750`, and the worker runs as uid 1000.
+  Known gaps and resources: `docs/architecture.md` → Worker.
+- Production services (`compose.production.yaml`): `caddy`, `server`, `php`, `worker`, `db`; no Mailpit or pgAdmin. Variables there use `${VAR:?}`, so a missing one stops `up`. `DOMAIN` is the only variable that exists for production alone (in `.env.example`).
 
 ## Commands
 
@@ -138,6 +157,10 @@ docker compose exec -T php php -l path/to/File.php             # syntax check, e
 docker compose exec -T php composer dump-autoload              # after changing autoload in composer.json
 docker compose exec -T php vendor/bin/phpunit                  # unit tests
 docker compose exec -T php php bin/migrate.php                # apply pending migrations (also runs on php start)
+docker compose logs -f worker                                  # worker log: demo N: claimed / ready / failed (code)
+docker compose up -d --scale worker=2                          # a second worker (the queue gives each demo to one)
+docker build -q --target test -t duellab-worker-test worker && docker run --rm duellab-worker-test   # worker tests (pytest)
+docker compose -f compose.production.yaml config -q           # validate the production file (needs the variables set)
 docker compose logs -f php server                              # logs
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'   # SQL shell
 curl -i http://localhost:8080/demos/1                          # check a route and its status code
@@ -152,9 +175,10 @@ public/index.php              front controller: registers every route, then disp
 public/views/*.html.php       page templates, one per page
 public/views/partials/        header.html.php (doctype, <head>, top bar, nav), footer.html.php,
                               upload-form.html.php (the one demo upload form; $dropzoneClass picks the look),
+                              demo-row.html.php (one table row of the demos list; also the template JS clones),
                               csrf-field.html.php (the hidden CSRF field, included by every POST form)
 public/css/                   stylesheets, linked by the header partial
-public/js/                    browser scripts, loaded as modules by the footer partial (theme.js, api.js, demo-upload.js, demo-status.js)
+public/js/                    browser modules: theme.js and demo-upload.js are loaded by the footer partial; demo-upload.js imports demo-status.js, both import api.js
 src/Routing.php               App\Routing: get()/post() routes, {param} placeholders, dispatch()
 src/controllers/              App\Controller\*: AppController (empty base type the router checks) and one controller per area;
                               `Api/` (`App\Controller\Api\*`): JSON controllers, no `View`
@@ -170,12 +194,16 @@ src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN),
 src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum); no SQL
 src/Repository/               App\Repository\*: UserRepository, DemoRepository (interfaces), PdoUserRepository, PdoDemoRepository; the only place with SQL
 src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos), DemoUploadService (upload rules), UploadResult (demo id or error code), DemoStorage (interface) and LocalDemoStorage (files under `storage/`); depend on repository interfaces
-docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres Dockerfile)
+docker/                       Dockerfiles, nginx/ (nginx.conf, image with a dev and a prod target), php/ (Dockerfile, entrypoint, duellab.ini),
+                              caddy/Caddyfile (production HTTPS and body limit), db/ (Postgres Dockerfile)
+worker/                       Python worker: Dockerfile (stages base, test, runtime), requirements*.txt, constraints.txt,
+                              duellab_worker/ (config, demo_queue, errors, header, maps, worker, main), tests/ (pytest)
 bin/migrate.php               CLI: applies pending migrations (and the demo accounts when APP_ENV=dev)
 database/migrations/          NNN_verb_object.sql, run in name order; database/seeds/ holds dev-only data
-docker-compose.yaml           services
-storage/                      uploaded demos (storage/demos/<hex>.dem), gitignored, outside public/; created by LocalDemoStorage
-docs/                         product overview, architecture, roadmap, grading criteria
+docker-compose.yaml           development services
+compose.production.yaml       production stack (standalone, not an override); how to run it: docs/deployment.md
+storage/                      tracked empty dir (`.gitkeep`, so Docker does not create it as root); uploads go to storage/demos/<hex>.dem (gitignored, outside public/), `demos/` is created by LocalDemoStorage
+docs/                         product overview, architecture, roadmap, grading criteria, deployment (server setup, update, restore)
 public/AGENTS.md, src/AGENTS.md   extra rules for those folders (this file wins if they disagree)
 composer.json                 PSR-4: App\Controller\ → src/controllers/, App\ → src/; dev: App\Tests\ → tests/
 phpunit.xml                   PHPUnit config: suite tests/Unit, strict failure flags, source src/
@@ -232,12 +260,13 @@ and JSON actions end with `JsonResponse::sendData()` instead of `render()`. Thro
 
 **HTTP**
 - Status codes: malformed input → 400; not logged in → 401 for `/api/*`, redirect to `/login` for pages; logged in but not allowed → 403;
-  missing record → 404; database down → 503. Today 400, 401, 403, 404, 413 and 503 exist as exceptions (401 only for `/api/*`, which answers errors as JSON): `/demos/abc` matches no route,
+  missing record → 404; a rejected upload or form → 422 (a response, not an exception); body over `post_max_size` → 413; database down → 503. Today 400, 401, 403, 404, 413 and 503 exist as exceptions (401 only for `/api/*`, which answers errors as JSON): `/demos/abc` matches no route,
   `/demos/0` and unknown ids render the 404 error page, a non-string query parameter renders the 400 one.
 - After a successful POST, redirect (Post/Redirect/Get) instead of rendering.
 
 **Tests**
 - PHPUnit unit tests in `tests/Unit/`: a valid and an invalid case per behaviour, no database in unit tests (playbook `add-unit-test`).
+- Worker tests: pytest in `worker/tests/`, no database (the worker's collaborators are `Protocol`s with test doubles), run in the image's `test` stage; no comments in tests either.
 
 ## Security (non-negotiable)
 
@@ -252,8 +281,10 @@ and JSON actions end with `JsonResponse::sendData()` instead of `render()`. Thro
   identifiers (sort column, direction) only from a whitelist.
 - Sessions: `session_regenerate_id(true)` after login; cookie `HttpOnly`, `SameSite=Lax`, `Secure` in production; logout destroys the session.
 - Uploads (`DemoUploadService`, see Current state): size limit, real MIME type via `finfo`, extension whitelist, random file name, relative path in the DB;
-  demos must start with the `PBDEMS2` header and are stored outside `public/`.
-- Secrets live only in `.env` (gitignored). New variables go into `.env.example` with a safe placeholder.
+  demos must start with the `PBDEMS2` header and are stored outside `public/` (`GET /storage/...` is 404). The database CHECK on `file_path` (`^demos/[0-9a-f]{32}\.dem$`) also keeps the worker's path inside the storage root;
+  the worker mounts the storage read-only. A user can have at most 3 active demos; there is no per-user disk quota yet.
+- Secrets live only in `.env` (gitignored; also in `.dockerignore`, so it never enters an image layer). New variables go into `.env.example` with a safe placeholder. On a server `.env` is created by hand and never committed.
+- Production literals: `APP_ENV: prod` and `SESSION_SECURE: "1"` are fixed in `compose.production.yaml`, never read from `.env` (why: `docs/architecture.md` → Production).
 - Known issue: templates sit under the web root, so `GET /views/<name>.html.php` runs a template without data and prints
   a PHP warning and stack trace with server paths (`display_errors` is on in the dev image; the prod image has it off and logs errors instead). Fixing it for dev changes nginx or the layout: ask the owner.
 
@@ -261,9 +292,10 @@ and JSON actions end with `JsonResponse::sendData()` instead of `render()`. Thro
 
 Don't scaffold these ahead of time. The change that builds an item moves its rules into the sections above.
 
-- Database: the remaining tables from `docs/architecture.md`; Mermaid ERD in the README and a full export in `database/duellab.sql`.
-- The same layers (Controller → Service → Repository interface) for demos, hotspots and training sets, with "owner" checked on the record (`demos.user_id`).
-- Uploads of map radar images, the demo-parsing `worker`, `cron` jobs, e-mail through PHPMailer and Mailpit.
+- The live deploy: `compose.production.yaml` and `docs/deployment.md` are ready and were tried locally; a real server, domain and certificate are still missing (first item of M4).
+- Database: the remaining tables from `docs/architecture.md` (`duels` and the rest); Mermaid ERD in the README and a full export in `database/duellab.sql`.
+- The worker reading the whole demo (duels, positions; M4) and the same layers (Controller → Service → Repository interface) for hotspots and training sets.
+- Uploads of map radar images, `cron` jobs (including requeueing stuck `processing` demos), e-mail through PHPMailer and Mailpit.
 
 ## Domain glossary
 

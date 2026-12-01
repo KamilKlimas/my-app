@@ -169,6 +169,10 @@ public/index.php → src/Routing.php → controller → service → repository i
   A redirect is a thrown `Redirect` (303 See Other, local path only), because `exit` is banned and cannot be tested.
   Returning a response object instead would change every action and the router. `Unauthorized` (401) exists since M3 step 06 and is thrown only
   for `/api/*`, since pages redirect to `/login`.
+- Upload from JS (M3): a separate `POST /api/demos` instead of content negotiation on `POST /demos`: one answer per route (a form gets PRG, a script gets JSON), and both call `DemoUploadService`, which returns an `UploadResult` (demo id or error code). 422 is the one JSON error that carries a domain code (`JsonResponse::sendRejected()`), the others carry the HTTP-level codes. No upload progress bar: `fetch` cannot report upload progress (only `XMLHttpRequest` can), so the page shows "sending…". The script checks only extension and size before sending; the `PBDEMS2` header stays a server-only rule so there is one copy of it.
+- Demo row in JS (M3): the `<tr>` markup has one home, `partials/demo-row.html.php`, used by the list and once more inside `<template data-demo-row-template>` with a placeholder pending demo; `demo-status.js` clones it. Deliberate, accepted duplication: the status and action cells for the states ready, processing and failed are rebuilt in JS (`renderStatus`, `renderAction`) with the same classes as the partial (`status`, `status--*`, `progress progress--inline`, `table__detail`, `table__action`, `table__action--muted`, `map-name--*`, `table__row--*`), because a polled answer changes only these cells and a second template per state would cost more than it saves.
+- Texts with a parameter in `data-*` (M3): the `{progress}` placeholder of `demos.status.processing` is passed to `$t` as the plain argument `'{progress}'` and replaced literally by JS. Keep it a plain `{progress}` (no `plural`, `number` or other ICU form), otherwise the replace finds nothing.
+- 401 and 403 in JS (M3): after a logout or a re-login in another tab the CSRF check answers 403 before the access guard can answer 401, so the upload form and the status poller treat both as "session expired".
 - JSON API (M3): one rule, the path prefix `/api/` (`ApiPath::matches()`), evaluated once in `public/index.php`. It is a flag handed to `AccessGuard`
   (401 instead of the redirect: `fetch` follows a 303 silently, lands on the HTML login page with 200 and the script thinks the session is alive)
   and used by the `catch`, so every `HttpException` under `/api/` (also an unknown path, 413, 503) becomes JSON. A new `Access` level or a flag per route
@@ -189,11 +193,11 @@ sequenceDiagram
     participant A as PHP app
     participant D as PostgreSQL
     participant W as Worker
-    B->>A: POST /demos (file + CSRF token)
+    B->>A: JS: POST /api/demos (file + X-CSRF-Token); without JS the form posts POST /demos
     A->>A: check size, extension, finfo, header "PBDEMS2"; store outside public/ with a random name
     A->>D: INSERT demo (status = pending)
-    A-->>B: form: 303 /demos?uploaded=1 (JSON variant 202 {"data": {"id": 42}} comes with step 07)
-    loop every few seconds
+    A-->>B: JS: 202 {"data": {"id": 42, "status": "pending"}} or 422 {"error": {"code": "invalid_header", "status": 422}}; form: 303 /demos?uploaded=1
+    loop every few seconds, until ready or failed
         B->>A: GET /api/demos/42/status
         A-->>B: {"data": {"status": "processing", "progress": 40}} (401 JSON for a guest, 404 JSON for a foreign id)
     end
@@ -221,6 +225,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | GET, POST | `/password/reset/{token:[a-f0-9]{64}}` | guest | set a new password | planned |
 | GET | `/demos` | user | list and upload page | exists (the list from `demos`; stats and `?outcome=` mock until M4) |
 | POST | `/demos` | user | upload (form, 303 `/demos?uploaded=1`; 422 with the error; 413 for a body over `post_max_size`) | exists |
+| POST | `/api/demos` | user | the same upload for `fetch` (`Api\DemoUploadController`, same `DemoUploadService`): 202 `{"data": {"id", "status": "pending"}}`, 422 `{"error": {"code": <upload error code>, "status": 422}}`, 413 JSON | exists |
 | GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (from `demos`, owner in SQL; duel list mock until M4) |
 | GET | `/api/demos/{id:\d+}/status` | owner | JSON `{"data": {"status", "progress", "errorCode"?, "map"?}}` for polling; guest 401, foreign or missing id 404 (JSON) | exists |
 | GET | `/hotspots?map=&days=&issue=&side=` | user | filtered hotspots | exists (mock; the four filters work on the mock data) |

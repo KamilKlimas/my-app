@@ -8,6 +8,7 @@ use App\Http\UploadedFile;
 use App\Model\Demo;
 use App\Model\DemoStatus;
 use App\Service\DemoUploadService;
+use App\Service\UploadResult;
 use App\Tests\Unit\Fixture\FakeDemoStorage;
 use App\Tests\Unit\Fixture\InMemoryDemoRepository;
 use PHPUnit\Framework\TestCase;
@@ -27,12 +28,39 @@ final class DemoUploadServiceTest extends TestCase
 
     public function testValidDemoIsStoredAndQueuedForTheUser(): void
     {
-        $this->assertNull($this->service->upload(10, $this->file('valid.dem')));
+        $this->assertNull($this->service->upload(10, $this->file('valid.dem'))->errorCode);
 
         $demos = $this->repository->findForUser(10, null);
         $this->assertCount(1, $demos);
         $this->assertSame($this->storage->stored[0], $demos[0]->filePath);
         $this->assertSame(DemoStatus::Pending, $demos[0]->status);
+    }
+
+    public function testQueuedResultCarriesTheIdOfTheNewDemo(): void
+    {
+        $result = $this->service->upload(10, $this->file('valid.dem'));
+
+        $this->assertSame($this->repository->findForUser(10, null)[0]->id, $result->demoId);
+        $this->assertNull($result->errorCode);
+    }
+
+    public function testRejectedResultHasNoDemoId(): void
+    {
+        $result = $this->service->upload(10, $this->file('wrong-header.dem'));
+
+        $this->assertNull($result->demoId);
+        $this->assertRejectedWith('invalid_header', $result);
+    }
+
+    public function testEveryErrorCodeHasTextInBothCatalogues(): void
+    {
+        foreach (['pl', 'en'] as $language) {
+            $messages = require dirname(__DIR__, 3) . '/lang/' . $language . '.php';
+
+            foreach (DemoUploadService::ERROR_CODES as $code) {
+                $this->assertArrayHasKey('upload.error.' . $code, $messages);
+            }
+        }
     }
 
     public function testStoredPathMatchesTheRelativeFormatOfTheDatabase(): void
@@ -44,77 +72,77 @@ final class DemoUploadServiceTest extends TestCase
 
     public function testExtensionIsCheckedCaseInsensitively(): void
     {
-        $this->assertNull($this->service->upload(10, $this->file('valid.dem', 'MATCH.DEM')));
+        $this->assertNull($this->service->upload(10, $this->file('valid.dem', 'MATCH.DEM'))->errorCode);
     }
 
     public function testWrongExtensionIsRejectedAndNothingIsStored(): void
     {
-        $this->assertSame('bad_extension', $this->service->upload(10, $this->file('valid.dem', 'match.txt')));
+        $this->assertRejectedWith('bad_extension', $this->service->upload(10, $this->file('valid.dem', 'match.txt')));
         $this->assertSame([], $this->storage->stored);
     }
 
     public function testNameWithoutExtensionIsRejected(): void
     {
-        $this->assertSame('bad_extension', $this->service->upload(10, $this->file('valid.dem', 'dem')));
+        $this->assertRejectedWith('bad_extension', $this->service->upload(10, $this->file('valid.dem', 'dem')));
     }
 
     public function testTextFileRenamedToDemIsRejectedByMimeType(): void
     {
-        $this->assertSame('bad_type', $this->service->upload(10, $this->file('not-a-demo.dem')));
+        $this->assertRejectedWith('bad_type', $this->service->upload(10, $this->file('not-a-demo.dem')));
         $this->assertSame([], $this->storage->stored);
     }
 
     public function testBinaryFileWithWrongHeaderIsRejected(): void
     {
-        $this->assertSame('invalid_header', $this->service->upload(10, $this->file('wrong-header.dem')));
+        $this->assertRejectedWith('invalid_header', $this->service->upload(10, $this->file('wrong-header.dem')));
         $this->assertSame([], $this->repository->findForUser(10, null));
     }
 
     public function testEmptyFileIsRejected(): void
     {
-        $this->assertSame('file_empty', $this->service->upload(10, $this->file('empty.dem', 'match.dem', 0)));
+        $this->assertRejectedWith('file_empty', $this->service->upload(10, $this->file('empty.dem', 'match.dem', 0)));
     }
 
     public function testFileOverTheLimitIsRejected(): void
     {
         $size = DemoUploadService::MAX_BYTES + 1;
 
-        $this->assertSame('file_too_large', $this->service->upload(10, $this->file('valid.dem', 'match.dem', $size)));
+        $this->assertRejectedWith('file_too_large', $this->service->upload(10, $this->file('valid.dem', 'match.dem', $size)));
     }
 
     public function testFileExactlyAtTheLimitIsAccepted(): void
     {
         $size = DemoUploadService::MAX_BYTES;
 
-        $this->assertNull($this->service->upload(10, $this->file('valid.dem', 'match.dem', $size)));
+        $this->assertNull($this->service->upload(10, $this->file('valid.dem', 'match.dem', $size))->errorCode);
     }
 
     public function testPhpSizeErrorIsReportedAsTooLarge(): void
     {
         $file = new UploadedFile('match.dem', 0, '', UPLOAD_ERR_INI_SIZE);
 
-        $this->assertSame('file_too_large', $this->service->upload(10, $file));
+        $this->assertRejectedWith('file_too_large', $this->service->upload(10, $file));
     }
 
     public function testMissingFileIsReported(): void
     {
         $file = new UploadedFile('', 0, '', UPLOAD_ERR_NO_FILE);
 
-        $this->assertSame('no_file', $this->service->upload(10, $file));
+        $this->assertRejectedWith('no_file', $this->service->upload(10, $file));
     }
 
     public function testOtherPhpUploadErrorIsReportedAsFailedUpload(): void
     {
         $file = new UploadedFile('match.dem', 100, '', UPLOAD_ERR_PARTIAL);
 
-        $this->assertSame('upload_failed', $this->service->upload(10, $file));
+        $this->assertRejectedWith('upload_failed', $this->service->upload(10, $file));
     }
 
     public function testUserAtTheActiveLimitCannotUploadMore(): void
     {
         $this->queueDemos(10, DemoUploadService::MAX_ACTIVE_DEMOS);
 
-        $this->assertSame('too_many_active', $this->service->upload(10, $this->file('valid.dem')));
+        $this->assertRejectedWith('too_many_active', $this->service->upload(10, $this->file('valid.dem')));
         $this->assertSame([], $this->storage->stored);
     }
 
@@ -122,7 +150,7 @@ final class DemoUploadServiceTest extends TestCase
     {
         $this->queueDemos(20, DemoUploadService::MAX_ACTIVE_DEMOS);
 
-        $this->assertNull($this->service->upload(10, $this->file('valid.dem')));
+        $this->assertNull($this->service->upload(10, $this->file('valid.dem'))->errorCode);
     }
 
     public function testFinishedDemosDoNotCountTowardsTheActiveLimit(): void
@@ -131,7 +159,7 @@ final class DemoUploadServiceTest extends TestCase
             $this->repository->add($this->finishedDemo($i));
         }
 
-        $this->assertNull($this->service->upload(10, $this->file('valid.dem')));
+        $this->assertNull($this->service->upload(10, $this->file('valid.dem'))->errorCode);
     }
 
     public function testStoredFileIsDeletedWhenTheInsertFails(): void
@@ -166,5 +194,11 @@ final class DemoUploadServiceTest extends TestCase
         $now = new \DateTimeImmutable();
 
         return new Demo($id, 10, 'de_mirage', 'demos/' . str_repeat('c', 32) . '.dem', DemoStatus::Ready, 100, null, $now, $now, $now);
+    }
+
+    private function assertRejectedWith(string $code, UploadResult $result): void
+    {
+        $this->assertSame($code, $result->errorCode);
+        $this->assertContains($code, DemoUploadService::ERROR_CODES);
     }
 }

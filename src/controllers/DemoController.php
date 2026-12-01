@@ -48,11 +48,11 @@ final class DemoController extends AppController
     public function upload(): void
     {
         $file = UploadedFile::fromFiles($_FILES, 'demo');
-        $errorCode = $this->uploadService->upload($this->user()->id, $file);
+        $result = $this->uploadService->upload($this->user()->id, $file);
 
-        if ($errorCode !== null) {
+        if ($result->errorCode !== null) {
             http_response_code(422);
-            $this->renderList(null, $errorCode);
+            $this->renderList(null, $result->errorCode);
 
             return;
         }
@@ -111,8 +111,10 @@ final class DemoController extends AppController
             ],
             'noticeKey' => $noticeKey,
             'uploadErrorCode' => $uploadErrorCode,
+            'uploadErrorCodes' => DemoUploadService::ERROR_CODES,
             'uploadLimits' => [
                 'max' => intdiv(DemoUploadService::MAX_BYTES, 1024 * 1024),
+                'maxBytes' => DemoUploadService::MAX_BYTES,
                 'count' => DemoUploadService::MAX_ACTIVE_DEMOS,
             ],
             'filters' => $filters,

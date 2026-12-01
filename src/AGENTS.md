@@ -46,7 +46,7 @@ Login, sessions, CSRF, SQL and translations exist since M2; the upload rules app
 
 - SQL only through PDO prepared statements with bound parameters.
 - Check permissions before every protected action. Hiding a button in HTML is not protection.
-- Uploads: `DemoUploadService` checks the size, the extension (whitelist), the real MIME type with `finfo` and the `PBDEMS2` header, and returns an error code, as `AuthService::register()` does.
+- Uploads: `DemoUploadService` checks the size, the extension (whitelist), the real MIME type with `finfo` and the `PBDEMS2` header, and returns an `UploadResult` (the new demo id, or an error code from `DemoUploadService::ERROR_CODES`), as `AuthService::register()` returns codes.
   Writing the file is behind the `DemoStorage` interface (`LocalDemoStorage`: random name, `storage/` outside `public/`), so unit tests never touch the disk.
   Order: file first, then the row; a failed insert deletes the file. Only the relative path (`demos/<32 hex>.dem`) goes into the database.
   The controller passes `App\Http\UploadedFile` (built from `$_FILES`; a non-scalar entry such as `demo[]` → 400), never the raw array.

@@ -153,6 +153,15 @@
   font: 400 var(--text-xs) / 1.2 var(--font-mono);
 }
 
+.recent__notice {
+  color: var(--color-muted);
+  font: 600 var(--text-xs) / 1.2 var(--font-mono);
+}
+
+.recent__notice:empty {
+  display: none;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;

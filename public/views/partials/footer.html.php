@@ -7,5 +7,7 @@
 
     <!-- A module script is deferred by default, so it runs after the header button exists. -->
     <script type="module" src="/js/theme.js"></script>
+    <!-- demo-upload.js imports demo-status.js, which also polls the rows already on the page. -->
+    <script type="module" src="/js/demo-upload.js"></script>
 </body>
 </html>

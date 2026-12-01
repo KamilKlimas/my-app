@@ -67,7 +67,7 @@ a:hover {
   color: var(--color-accent);
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-accent) 80%, var(--color-hover-mix));
   border-color: color-mix(in srgb, var(--color-accent) 80%, var(--color-hover-mix));
   text-decoration: none;
@@ -118,4 +118,13 @@ a:hover {
 .table__action--danger:hover {
   border-color: var(--color-danger);
   color: color-mix(in srgb, var(--color-danger) 70%, var(--color-hover-mix));
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[aria-busy="true"] .button:disabled {
+  cursor: progress;
 }

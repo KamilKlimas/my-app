@@ -3,8 +3,16 @@
 $dropzoneClass = $dropzoneClass ?? '';
 $uploadErrorCode = $uploadErrorCode ?? null;
 $uploadLimits = $uploadLimits ?? [];
+$uploadErrorCodes = $uploadErrorCodes ?? [];
+// Texts for the script (public/js/demo-upload.js); it picks one by code and never builds text itself.
+$scriptErrorCodes = [...$uploadErrorCodes, 'network', 'unexpected', 'session_expired'];
 ?>
-<form class="dropzone <?= $e($dropzoneClass) ?>" method="post" action="/demos" enctype="multipart/form-data">
+<form class="dropzone <?= $e($dropzoneClass) ?>" method="post" action="/demos" enctype="multipart/form-data"
+      data-demo-upload data-max-bytes="<?= (int) ($uploadLimits['maxBytes'] ?? 0) ?>"
+      data-text-sending="<?= $e($t('upload.sending')) ?>" data-text-queued="<?= $e($t('demos.uploaded')) ?>"
+      <?php foreach ($scriptErrorCodes as $code): ?>
+      data-error-<?= $e($code) ?>="<?= $e($t('upload.error.' . $code, $uploadLimits)) ?>"
+      <?php endforeach; ?>>
     <?php require __DIR__ . '/csrf-field.html.php'; ?>
     <?php /* width/height/fill/stroke as attributes too: without the stylesheet (e.g. a stale cache) the icon stays small and outlined. */ ?>
     <svg class="dropzone__icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
@@ -19,5 +27,6 @@ $uploadLimits = $uploadLimits ?? [];
         <small id="demo-file-error" class="dropzone__error" role="alert"><?= $e($t('upload.error.' . $uploadErrorCode, $uploadLimits)) ?></small>
     <?php endif; ?>
     <p class="dropzone__hint"><?= $e($t('upload.hint', $uploadLimits)) ?></p>
+    <p class="dropzone__message" id="demo-upload-message" data-upload-message role="status" tabindex="-1"></p>
     <button class="button" type="submit"><?= $e($t('upload.submit')) ?></button>
 </form>

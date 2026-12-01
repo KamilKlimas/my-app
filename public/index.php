@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controller\AdminController;
 use App\Controller\Api\DemoStatusController;
+use App\Controller\Api\DemoUploadController;
 use App\Controller\DefaultController;
 use App\Controller\DemoController;
 use App\Controller\HotspotController;
@@ -78,6 +79,7 @@ try {
     $hotspotController = fn (): HotspotController => new HotspotController($view, $currentUser);
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
     $demoStatusController = fn (): DemoStatusController => new DemoStatusController($currentUser, $demoService, $json);
+    $demoUploadController = fn (): DemoUploadController => new DemoUploadController($currentUser, $uploadService, $json);
     $adminController = fn (): AdminController => new AdminController($view, $currentUser);
 
     $routing = new Routing(new AccessGuard($currentUser, $isApi));
@@ -93,6 +95,7 @@ try {
     $routing->get('/hotspots', $hotspotController, 'index', Access::User);
     $routing->get('/training', $trainingController, 'index', Access::User);
     $routing->get('/admin', $adminController, 'index', Access::Admin);
+    $routing->post('/api/demos', $demoUploadController, 'create', Access::User);
     $routing->get('/api/demos/{id}/status', $demoStatusController, 'show', Access::User);
     $routing->get('/', $securityController, 'home', Access::Anyone);
 

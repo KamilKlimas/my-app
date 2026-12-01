@@ -43,6 +43,7 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa    |
 | `/training`        | `TrainingController::index`    | zestawy treningowe                             |
 | `/admin`           | `AdminController::index`       | panel administratora                           |
+| `POST /api/demos` | `Api\DemoUploadController::create` | upload dla JS (`fetch`): 202 `{id, status}` albo 422 z kodem błędu; gość → 401 JSON |
 | `GET /api/demos/{id}/status` | `Api\DemoStatusController::show` | JSON ze statusem i postępem własnego dema; gość → 401 JSON, cudze lub nieistniejące id → 404 JSON |
 | każda inna         | `DefaultController::error`     | strona 404                                     |
 
@@ -52,6 +53,7 @@ Dostęp: `/login` i `/register` (GET i POST) tylko dla gościa (zalogowany → 3
 
 Ścieżki `/api/*` odpowiadają JSON-em, także błędami: `{"data": {...}}` albo `{"error": {"code": "not_found", "status": 404}}` (401 zamiast przekierowania, 403, 404, 400, 413, 503).
 POST pod `/api/*` przyjmuje token CSRF w nagłówku `X-CSRF-Token` (formularze dalej w polu `_csrf`).
+Na `/demos` skrypty z `public/js/` (`api.js` to jedyne miejsce z `fetch`) wysyłają demo bez przeładowania (`POST /api/demos`) i co 3 s odpytują o status, aż będzie `ready` albo `failed`; bez JS działa zwykły formularz.
 Przykład: `curl -i -b jar http://localhost:8080/api/demos/1/status`.
 
 `{id}` dopasowuje tylko cyfry, więc np. `/demos/abc` nie pasuje do żadnej trasy i zwraca 404.

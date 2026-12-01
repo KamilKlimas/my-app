@@ -18,6 +18,7 @@ if ($user !== null && $user->role === \App\Model\Role::Admin) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= $e($csrfToken) ?>">
     <title><?= $e($t($pageTitle, $pageTitleParameters)) ?> | DuelLab</title>
     <!-- Runs before any stylesheet so the first paint already uses the right theme (no FOUC).
          The toggle itself lives in /js/theme.js; both use the localStorage key "theme". -->

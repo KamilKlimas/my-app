@@ -18,7 +18,8 @@ interface DemoRepository
     /** Demos still waiting for the worker (pending or processing). */
     public function countActiveForUser(int $userId): int;
 
-    public function create(int $userId, string $filePath): void;
+    /** @return int the id of the new pending demo */
+    public function create(int $userId, string $filePath): int;
 
     /** @return list<string> */
     public function mapNamesForUser(int $userId): array;

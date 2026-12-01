@@ -21,6 +21,17 @@ final class JsonResponse
         $this->send(200, ['data' => $data]);
     }
 
+    /** @param array<string, mixed> $data */
+    public function sendAccepted(array $data): void
+    {
+        $this->send(202, ['data' => $data]);
+    }
+
+    public function sendRejected(string $code): void
+    {
+        $this->send(422, self::rejectionBody($code));
+    }
+
     public function sendError(HttpException $error): void
     {
         $this->send($error->statusCode(), self::errorBody($error));
@@ -35,6 +46,12 @@ final class JsonResponse
             ?? throw new \LogicException('No JSON error code for status ' . $status);
 
         return ['error' => ['code' => $code, 'status' => $status]];
+    }
+
+    /** @return array{error: array{code: string, status: int}} a well-formed request the rules refuse (422) */
+    public static function rejectionBody(string $code): array
+    {
+        return ['error' => ['code' => $code, 'status' => 422]];
     }
 
     /** @param array<string, mixed> $body */

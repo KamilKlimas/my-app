@@ -56,14 +56,15 @@ final class InMemoryDemoRepository implements DemoRepository
         ));
     }
 
-    public function create(int $userId, string $filePath): void
+    public function create(int $userId, string $filePath): int
     {
         if ($this->failOnCreate) {
             throw new \RuntimeException('insert failed');
         }
 
+        $id = count($this->demos) + 1;
         $this->demos[] = new Demo(
-            count($this->demos) + 1,
+            $id,
             $userId,
             null,
             $filePath,
@@ -74,6 +75,8 @@ final class InMemoryDemoRepository implements DemoRepository
             new \DateTimeImmutable(),
             null,
         );
+
+        return $id;
     }
 
     public function mapNamesForUser(int $userId): array

@@ -59,11 +59,16 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   `tests/Unit/Database/DatabaseConfigTest.php` covers reading the `DB_*` variables and the DSN;
   `MigrationPlanTest.php` the choice of pending migration files, `tests/Unit/EnvironmentTest.php` `APP_ENV`;
   `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`; `DemoServiceTest.php` covers listing, the map filter, the owner check and map names against `Fixture/InMemoryDemoRepository.php`.
-- The only JavaScript is the theme: an inline anti-FOUC script in the header partial picks `data-theme` on `<html>`
+- JavaScript is plain ES modules in `public/js/`, loaded by the footer partial: `theme.js`; `api.js` (the only code that calls `fetch`: same-origin cookie,
+  `X-CSRF-Token` from `<meta name="csrf-token">`, JSON read only for `application/json`, always resolves to `{ok, status, code, data}`; status 0 + code `network` when there was no answer);
+  `demo-upload.js` (the upload form posts to `POST /api/demos` without a reload, disables the button while sending, checks extension and size first, shows messages in a `role="status"` element (an error takes focus; 401 and 403 both read as "session expired"), refocuses the file input after a success);
+  `demo-status.js` (polls `GET /api/demos/{id}/status` with `setTimeout` every 3 s for rows still `pending`/`processing`, also those present at page load; stops at ready/failed, on 401/403 shows "session expired",
+  retries network errors and other failed answers (except 401/403/404) every 10 s up to 5 times, each status request has a 10 s timeout, waits while the tab is hidden). All texts come from `$t` through `data-*` attributes and are inserted with `textContent`.
+  Without JS the plain form still posts `POST /demos`. The theme: an inline anti-FOUC script in the header partial picks `data-theme` on `<html>`
   (saved `localStorage` `theme`, else `prefers-color-scheme`), and the module `public/js/theme.js` wires the Theme button.
   A switch cross-fades once via the View Transitions API (instant without support or with `prefers-reduced-motion`).
 - Upload: `POST /demos` (`DemoController::upload`, `User`) reads `$_FILES['demo']` into `App\Http\UploadedFile` (a `demo[]` array → 400) and hands it to
-  `DemoUploadService::upload()`, which returns one error code or null (`upload.error.<code>`: `file_too_large`, `file_empty`, `no_file`, `upload_failed`,
+  `DemoUploadService::upload()`, which returns an `UploadResult` (the new demo id, or one error code from `DemoUploadService::ERROR_CODES`; `upload.error.<code>`: `file_too_large`, `file_empty`, `no_file`, `upload_failed`,
   `bad_extension`, `bad_type`, `invalid_header`, `too_many_active`). Checks in order: PHP's `UPLOAD_ERR_*`, size 1 byte to 300 MB (`MAX_BYTES`, the one source of the limit),
   extension `.dem`, `finfo` MIME type `application/octet-stream` (the format has no libmagic signature, so it only rejects obvious other types), the first 8 bytes `PBDEMS2\0`
   (the real check), and at most 3 demos `pending` or `processing` per user. Then the file goes through `DemoStorage` (`LocalDemoStorage`: `move_uploaded_file` to
@@ -83,7 +88,9 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   through `App\Http\JsonResponse` instead of the HTML error page. Success: `{"data": {...}}`; error: `{"error": {"code": "not_found", "status": 404}}` (a code, never translated text).
   Headers: `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff` (`Cache-Control: no-store` comes from the session).
   `GET /api/demos/{id}/status` (`App\Controller\Api\DemoStatusController`, `Access::User`) returns `status`, `progress`, plus `errorCode` when `failed` and `map` when `ready`;
-  someone else's or a missing demo is 404 (`DemoService::statusFor()`). A POST under `/api/*` is checked like every POST; the token may come in the `_csrf` field or the `X-CSRF-Token` header.
+  someone else's or a missing demo is 404 (`DemoService::statusFor()`).
+  `POST /api/demos` (`App\Controller\Api\DemoUploadController::create`, `Access::User`) answers 202 `{"data": {"id", "status"}}` through `JsonResponse::sendAccepted()`,
+  or 422 `{"error": {"code", "status": 422}}` through `JsonResponse::sendRejected()` (the code is an upload error code). A POST under `/api/*` is checked like every POST; the token may come in the `_csrf` field or the `X-CSRF-Token` header.
 - Translations: `lang/pl.php` and `lang/en.php` are flat arrays of dotted keys (`login.title`) whose values are ICU MessageFormat
   patterns; `App\I18n\Translator` formats them with `MessageFormatter` (extension `intl`) and `View::render()` passes it to every
   template as the closure `$t('key', ['name' => value])`, next to `$e` and `$lang`. Syntax used: `{name}`,
@@ -147,7 +154,7 @@ public/views/partials/        header.html.php (doctype, <head>, top bar, nav), f
                               upload-form.html.php (the one demo upload form; $dropzoneClass picks the look),
                               csrf-field.html.php (the hidden CSRF field, included by every POST form)
 public/css/                   stylesheets, linked by the header partial
-public/js/                    browser scripts, loaded as modules by the footer partial (theme.js)
+public/js/                    browser scripts, loaded as modules by the footer partial (theme.js, api.js, demo-upload.js, demo-status.js)
 src/Routing.php               App\Routing: get()/post() routes, {param} placeholders, dispatch()
 src/controllers/              App\Controller\*: AppController (empty base type the router checks) and one controller per area;
                               `Api/` (`App\Controller\Api\*`): JSON controllers, no `View`
@@ -162,7 +169,7 @@ src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN),
                               MigrationPlan (pure choice of pending files), MigrationRunner; App\Environment (APP_ENV: dev|prod)
 src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum); no SQL
 src/Repository/               App\Repository\*: UserRepository, DemoRepository (interfaces), PdoUserRepository, PdoDemoRepository; the only place with SQL
-src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos), DemoUploadService (upload rules), DemoStorage (interface) and LocalDemoStorage (files under `storage/`); depend on repository interfaces
+src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos), DemoUploadService (upload rules), UploadResult (demo id or error code), DemoStorage (interface) and LocalDemoStorage (files under `storage/`); depend on repository interfaces
 docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres Dockerfile)
 bin/migrate.php               CLI: applies pending migrations (and the demo accounts when APP_ENV=dev)
 database/migrations/          NNN_verb_object.sql, run in name order; database/seeds/ holds dev-only data
@@ -256,7 +263,6 @@ Don't scaffold these ahead of time. The change that builds an item moves its rul
 
 - Database: the remaining tables from `docs/architecture.md`; Mermaid ERD in the README and a full export in `database/duellab.sql`.
 - The same layers (Controller → Service → Repository interface) for demos, hotspots and training sets, with "owner" checked on the record (`demos.user_id`).
-- JavaScript modules in `public/js/`, all network calls through one `api.js`; JSON API under `/api/`.
 - Uploads of map radar images, the demo-parsing `worker`, `cron` jobs, e-mail through PHPMailer and Mailpit.
 
 ## Domain glossary

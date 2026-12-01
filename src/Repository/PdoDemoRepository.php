@@ -60,10 +60,14 @@ final class PdoDemoRepository implements DemoRepository
         return (int) $statement->fetchColumn();
     }
 
-    public function create(int $userId, string $filePath): void
+    public function create(int $userId, string $filePath): int
     {
-        $statement = $this->database->prepare('INSERT INTO demos (user_id, file_path) VALUES (:user_id, :file_path)');
+        $statement = $this->database->prepare(
+            'INSERT INTO demos (user_id, file_path) VALUES (:user_id, :file_path) RETURNING id',
+        );
         $statement->execute(['user_id' => $userId, 'file_path' => $filePath]);
+
+        return (int) $statement->fetchColumn();
     }
 
     public function mapNamesForUser(int $userId): array

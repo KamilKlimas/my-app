@@ -11,6 +11,10 @@ final class DemoUploadService
 {
     public const int MAX_BYTES = 300 * 1024 * 1024;
     public const int MAX_ACTIVE_DEMOS = 3;
+    public const array ERROR_CODES = [
+        'file_too_large', 'file_empty', 'no_file', 'upload_failed',
+        'bad_extension', 'bad_type', 'invalid_header', 'too_many_active',
+    ];
     private const string HEADER = "PBDEMS2\0";
     private const array ALLOWED_MIME_TYPES = ['application/octet-stream'];
 
@@ -20,22 +24,20 @@ final class DemoUploadService
     ) {
     }
 
-    /** @return ?string error code (upload.error.<code>); null when the demo was stored and queued */
-    public function upload(int $userId, UploadedFile $file): ?string
+    /** The error code (upload.error.<code>) when rejected, the new demo id when stored and queued. */
+    public function upload(int $userId, UploadedFile $file): UploadResult
     {
         $error = $this->checkTransfer($file) ?? $this->checkContent($file);
 
         if ($error !== null) {
-            return $error;
+            return UploadResult::rejected($error);
         }
 
         if ($this->demos->countActiveForUser($userId) >= self::MAX_ACTIVE_DEMOS) {
-            return 'too_many_active';
+            return UploadResult::rejected('too_many_active');
         }
 
-        $this->save($userId, $file->temporaryPath);
-
-        return null;
+        return UploadResult::queued($this->save($userId, $file->temporaryPath));
     }
 
     private function checkTransfer(UploadedFile $file): ?string
@@ -79,12 +81,12 @@ final class DemoUploadService
     }
 
     // File first, row second: a worker must never find a row whose file is missing.
-    private function save(int $userId, string $temporaryPath): void
+    private function save(int $userId, string $temporaryPath): int
     {
         $relativePath = $this->storage->store($temporaryPath);
 
         try {
-            $this->demos->create($userId, $relativePath);
+            return $this->demos->create($userId, $relativePath);
         } catch (\Throwable $failure) {
             $this->storage->delete($relativePath);
 

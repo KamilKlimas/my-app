@@ -180,6 +180,19 @@
   font: 400 var(--text-xs) / 1.4 var(--font-mono);
 }
 
+.dropzone__message {
+  color: var(--color-muted);
+  font: 600 var(--text-xs) / 1.4 var(--font-mono);
+}
+
+.dropzone__message--error {
+  color: var(--color-danger);
+}
+
+.dropzone__message:empty {
+  display: none;
+}
+
 .button {
   padding: var(--space-3) var(--space-5);
   background: var(--color-accent);

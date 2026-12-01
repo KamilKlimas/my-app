@@ -48,6 +48,14 @@ final class JsonResponseTest extends TestCase
         JsonResponse::errorBody($error);
     }
 
+    public function testRejectionBodyCarriesTheDomainCodeAndStatus422(): void
+    {
+        $this->assertSame(
+            ['error' => ['code' => 'invalid_header', 'status' => 422]],
+            JsonResponse::rejectionBody('invalid_header'),
+        );
+    }
+
     public function testEncodeWritesDataEnvelopeAsCompactJson(): void
     {
         $body = ['data' => ['status' => 'pending', 'progress' => 0]];

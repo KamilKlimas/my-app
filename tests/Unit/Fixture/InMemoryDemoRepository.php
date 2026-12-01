@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Fixture;
 
 use App\Model\Demo;
+use App\Model\DemoStatus;
 use App\Repository\DemoRepository;
 
 final class InMemoryDemoRepository implements DemoRepository
 {
     /** @var list<Demo> */
     private array $demos = [];
+
+    public bool $failOnCreate = false;
 
     public function add(Demo $demo): void
     {
@@ -43,6 +46,34 @@ final class InMemoryDemoRepository implements DemoRepository
     public function countForUser(int $userId): int
     {
         return count($this->findForUser($userId, null));
+    }
+
+    public function countActiveForUser(int $userId): int
+    {
+        return count(array_filter(
+            $this->findForUser($userId, null),
+            static fn (Demo $demo): bool => $demo->status === DemoStatus::Pending || $demo->status === DemoStatus::Processing,
+        ));
+    }
+
+    public function create(int $userId, string $filePath): void
+    {
+        if ($this->failOnCreate) {
+            throw new \RuntimeException('insert failed');
+        }
+
+        $this->demos[] = new Demo(
+            count($this->demos) + 1,
+            $userId,
+            null,
+            $filePath,
+            DemoStatus::Pending,
+            0,
+            null,
+            null,
+            new \DateTimeImmutable(),
+            null,
+        );
     }
 
     public function mapNamesForUser(int $userId): array

@@ -43,20 +43,11 @@ require __DIR__ . '/partials/header.html.php';
                     <h3 id="quick-upload-heading" class="quick-upload__title"><?= $e($t('demos.quick_upload')) ?></h3>
                     <button class="button button--ghost button--small" type="button"><?= $e($t('demos.sync_folder')) ?></button>
                 </div>
+                <?php if ($noticeKey !== null): ?>
+                    <p class="quick-upload__notice" role="status"><?= $e($t($noticeKey)) ?></p>
+                <?php endif; ?>
                 <?php $dropzoneClass = 'dropzone--compact'; ?>
                 <?php require __DIR__ . '/partials/upload-form.html.php'; ?>
-
-                <?php if ($upload !== null): ?>
-                    <p class="upload-progress">
-                        <label class="upload-progress__label" for="upload-progress">
-                            <span><?= $e($upload['file']) ?></span>
-                            <span class="upload-progress__value"><?= (int) $upload['progress'] ?>%</span>
-                        </label>
-                        <progress class="progress" id="upload-progress" value="<?= (int) $upload['progress'] ?>" max="100">
-                            <?= (int) $upload['progress'] ?>%
-                        </progress>
-                    </p>
-                <?php endif; ?>
             </section>
         </section>
 

@@ -49,7 +49,7 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 - User layers: `App\Model\User` and `Role`, `App\Repository\UserRepository` with `PdoUserRepository::findByEmail()` (case-insensitive), `findById()`, `create()` and `updateLocale()`,
   `App\Service\AuthService::authenticate()` and `register()`, and `AccountService::changeLocale()`. Routes are registered inside the `try` in `public/index.php`, after the services exist,
   because a controller factory (`fn () => new SecurityController(...)`) captures them when it is created.
-- The database schema has `users`, `maps` and `demos` (`database/migrations/001_create_users.sql`, `002_create_maps.sql`, `003_seed_maps.sql` with six maps, `004_create_demos.sql`: status CHECK, `error_code` set exactly when failed, `file_path` `demos/<32 hex>.dem`, user CASCADE, map RESTRICT, partial queue index); only `PdoDemoRepository` reads `demos`; only `PdoUserRepository` reads and writes `users`, called by `POST /login`, `POST /register` and `POST /locale`.
+- The database schema has `users`, `maps` and `demos` (`database/migrations/001_create_users.sql`, `002_create_maps.sql`, `003_seed_maps.sql` with six maps, `004_create_demos.sql`: status CHECK, `error_code` set exactly when failed, `file_path` `demos/<32 hex>.dem`, user CASCADE, map RESTRICT, partial queue index; `005_relax_demos_worker_rules.sql`: a `ready` demo needs `map_id`, `processed_at` and progress 100 but not `played_at`, which stays NULL because a CS2 demo header has no match date; error codes `invalid_header`, `parse_error`, `unknown_map`); only `PdoDemoRepository` reads `demos`; only `PdoUserRepository` reads and writes `users`, called by `POST /login`, `POST /register` and `POST /locale`.
   `database/seeds/demo_accounts.sql` inserts two demo accounts and four demos (ready/failed only, fake paths); `bin/migrate.php` runs it only when `APP_ENV=dev` (`ON CONFLICT DO NOTHING`,
   so it can be re-run by hand). It holds only bcrypt hashes; the demo password is in the README.
 - PHPUnit 12 is installed as a dev dependency and configured in `phpunit.xml` (suite `tests/Unit`, fails on warnings,
@@ -62,11 +62,22 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 - The only JavaScript is the theme: an inline anti-FOUC script in the header partial picks `data-theme` on `<html>`
   (saved `localStorage` `theme`, else `prefers-color-scheme`), and the module `public/js/theme.js` wires the Theme button.
   A switch cross-fades once via the View Transitions API (instant without support or with `prefers-reduced-motion`).
-- Forms in the templates (demo upload, `/admin/maps`, ...) post to routes that don't exist yet, so with a valid token they get 404.
+- Upload: `POST /demos` (`DemoController::upload`, `User`) reads `$_FILES['demo']` into `App\Http\UploadedFile` (a `demo[]` array → 400) and hands it to
+  `DemoUploadService::upload()`, which returns one error code or null (`upload.error.<code>`: `file_too_large`, `file_empty`, `no_file`, `upload_failed`,
+  `bad_extension`, `bad_type`, `invalid_header`, `too_many_active`). Checks in order: PHP's `UPLOAD_ERR_*`, size 1 byte to 300 MB (`MAX_BYTES`, the one source of the limit),
+  extension `.dem`, `finfo` MIME type `application/octet-stream` (the format has no libmagic signature, so it only rejects obvious other types), the first 8 bytes `PBDEMS2\0`
+  (the real check), and at most 3 demos `pending` or `processing` per user. Then the file goes through `DemoStorage` (`LocalDemoStorage`: `move_uploaded_file` to
+  `storage/demos/<bin2hex(random_bytes(16))>.dem`, `storage/` at the repo root, outside `public/`, created on first use) and only afterwards `INSERT INTO demos (user_id, file_path)`
+  (`pending`, path `demos/<hex>.dem`); if the insert fails the file is deleted, so the worker never sees a row without a file. Success: 303 `/demos?uploaded=1` (notice from a whitelist);
+  an error: 422 and `/demos` again with the message. Limits in three layers: nginx `client_max_body_size 320m` > PHP `post_max_size 310M` > `upload_max_filesize 305M` > 300 MB in the service,
+  so the app, not nginx, answers for everything up to 320 MB. A body larger than `post_max_size` empties `$_POST`, so `RequestSizeGuard` in `public/index.php` compares `CONTENT_LENGTH`
+  with it before `Csrf::verifyRequest()` and throws `PayloadTooLarge` (413); only a body above 320 MB gets nginx's own 413 page. `display_startup_errors = Off` in `docker/php/duellab.ini`,
+  because PHP's "POST Content-Length exceeds the limit" warning would otherwise be printed before the session starts.
+- Other forms in the templates (`/admin/maps`, delete demo, ...) post to routes that don't exist yet, so with a valid token they get 404.
 - `/` only redirects (see route access); `/demos` is "My demos"
   (stats, quick upload, table filtered by `?map=` and `?outcome=`). Unknown URLs render the `error` page (404) with the shared partials;
   a malformed query parameter (`?map[]=x`) renders it with 400. Every error status comes from a thrown `HttpException`
-  rendered in one place; `Forbidden` (403) is thrown by the CSRF check and by `AccessGuard`; `Redirect` is used by `AccessGuard`, `/`, `POST /login`, `POST /register`, `POST /logout` and `POST /locale`. `ServiceUnavailable` (503) covers a failed database connection.
+  rendered in one place; `Forbidden` (403) is thrown by the CSRF check and by `AccessGuard`; `PayloadTooLarge` (413) by `RequestSizeGuard`; `Redirect` is used by `AccessGuard`, `/`, `POST /login`, `POST /register`, `POST /logout` and `POST /locale`. `ServiceUnavailable` (503) covers a failed database connection.
 - Translations: `lang/pl.php` and `lang/en.php` are flat arrays of dotted keys (`login.title`) whose values are ICU MessageFormat
   patterns; `App\I18n\Translator` formats them with `MessageFormatter` (extension `intl`) and `View::render()` passes it to every
   template as the closure `$t('key', ['name' => value])`, next to `$e` and `$lang`. Syntax used: `{name}`,
@@ -136,18 +147,20 @@ src/controllers/              App\Controller\*: AppController (empty base type t
 src/View/                     App\View\View: renders a template with $e, $t, $lang and $csrfToken; built once in index.php
 src/I18n/                     App\I18n\Locale (pl|en, picks the request language), Translator, MissingTranslation
 lang/                         pl.php, en.php: translation catalogues, identical key sets
-src/Http/                     App\Http\Query (typed $_GET access), Session (starts the session, typed $_SESSION access), Csrf (token, POST check), HttpException + BadRequest/Forbidden/NotFound/ServiceUnavailable
-                              (400/403/404/503), Redirect (303 to a local path), Access (route levels), AccessGuard (checks them),
-                              CurrentUser (the logged-in user from the session id)
+src/Http/                     App\Http\Query (typed $_GET access), Session (starts the session, typed $_SESSION access), Csrf (token, POST check), HttpException + BadRequest/Forbidden/NotFound/PayloadTooLarge/ServiceUnavailable
+                              (400/403/404/413/503), Redirect (303 to a local path), Access (route levels), AccessGuard (checks them),
+                              CurrentUser (the logged-in user from the session id), UploadedFile (one `$_FILES` entry as a value object),
+                              RequestSizeGuard (413 before the CSRF check)
 src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed,
                               MigrationPlan (pure choice of pending files), MigrationRunner; App\Environment (APP_ENV: dev|prod)
 src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum); no SQL
 src/Repository/               App\Repository\*: UserRepository, DemoRepository (interfaces), PdoUserRepository, PdoDemoRepository; the only place with SQL
-src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos); depend on repository interfaces
+src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos), DemoUploadService (upload rules), DemoStorage (interface) and LocalDemoStorage (files under `storage/`); depend on repository interfaces
 docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres Dockerfile)
 bin/migrate.php               CLI: applies pending migrations (and the demo accounts when APP_ENV=dev)
 database/migrations/          NNN_verb_object.sql, run in name order; database/seeds/ holds dev-only data
 docker-compose.yaml           services
+storage/                      uploaded demos (storage/demos/<hex>.dem), gitignored, outside public/; created by LocalDemoStorage
 docs/                         product overview, architecture, roadmap, grading criteria
 public/AGENTS.md, src/AGENTS.md   extra rules for those folders (this file wins if they disagree)
 composer.json                 PSR-4: App\Controller\ → src/controllers/, App\ → src/; dev: App\Tests\ → tests/
@@ -204,7 +217,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 
 **HTTP**
 - Status codes: malformed input → 400; not logged in → 401 for `/api/*`, redirect to `/login` for pages; logged in but not allowed → 403;
-  missing record → 404; database down → 503. Today 400, 403, 404 and 503 exist as exceptions (401 comes with the first `/api/*` route): `/demos/abc` matches no route,
+  missing record → 404; database down → 503. Today 400, 403, 404, 413 and 503 exist as exceptions (401 comes with the first `/api/*` route): `/demos/abc` matches no route,
   `/demos/0` and unknown ids render the 404 error page, a non-string query parameter renders the 400 one.
 - After a successful POST, redirect (Post/Redirect/Get) instead of rendering.
 
@@ -223,7 +236,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 - Passwords only via `password_hash()` / `password_verify()`. SQL only as prepared statements with bound parameters;
   identifiers (sort column, direction) only from a whitelist.
 - Sessions: `session_regenerate_id(true)` after login; cookie `HttpOnly`, `SameSite=Lax`, `Secure` in production; logout destroys the session.
-- Uploads: size limit, real MIME type via `finfo`, extension whitelist, random file name, relative path in the DB;
+- Uploads (`DemoUploadService`, see Current state): size limit, real MIME type via `finfo`, extension whitelist, random file name, relative path in the DB;
   demos must start with the `PBDEMS2` header and are stored outside `public/`.
 - Secrets live only in `.env` (gitignored). New variables go into `.env.example` with a safe placeholder.
 - Known issue: templates sit under the web root, so `GET /views/<name>.html.php` runs a template without data and prints
@@ -236,7 +249,7 @@ Don't scaffold these ahead of time. The change that builds an item moves its rul
 - Database: the remaining tables from `docs/architecture.md`; Mermaid ERD in the README and a full export in `database/duellab.sql`.
 - The same layers (Controller → Service → Repository interface) for demos, hotspots and training sets, with "owner" checked on the record (`demos.user_id`), and `Unauthorized` (401) for `/api/*`.
 - JavaScript modules in `public/js/`, all network calls through one `api.js`; JSON API under `/api/`.
-- Uploads (demos, map radar images), the demo-parsing `worker`, `cron` jobs, e-mail through PHPMailer and Mailpit.
+- Uploads of map radar images, the demo-parsing `worker`, `cron` jobs, e-mail through PHPMailer and Mailpit.
 
 ## Domain glossary
 

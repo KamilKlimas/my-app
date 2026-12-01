@@ -68,7 +68,8 @@ Services talk over the `pg-network` network by service name, so the app reaches 
   went away with the translator, which also needs per-request state. Now `View` gets `Csrf` and `Translator` in `public/index.php`
   and every page controller gets `View` through its factory.
 - Consequences: a POST to an unknown URL without a token is 403, not 404. An upload larger than `post_max_size` empties `$_POST`,
-  so it ends as 403 instead of "file too large"; the upload step (M4) has to handle that.
+  which would end as 403 instead of "file too large". Since M3 `RequestSizeGuard` runs first in `public/index.php`: a POST whose `CONTENT_LENGTH`
+  exceeds `post_max_size` → `PayloadTooLarge` (413), before the token check.
 - `/api/*` (M3): the token goes in the `X-CSRF-Token` header instead of a form field.
 
 ### Login
@@ -144,7 +145,7 @@ public/index.php → src/Routing.php → controller → service → repository i
   instead of failing every request. Ownership of a record (`owner` below) is a check on the record, not the route,
   and comes with the `demos` table (M3). Protected pages are not cached: the session sends `Cache-Control: no-store` on every page,
   so "back" after logout does not show them.
-- Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); planned: upload checks, diagnosis, scenario generation,
+- Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: diagnosis, scenario generation,
   `.cfg` export, e-mail.
 - Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`).
   Services depend on the interface, so unit tests swap in an in-memory double and need no database.
@@ -178,9 +179,9 @@ sequenceDiagram
     participant D as PostgreSQL
     participant W as Worker
     B->>A: POST /demos (file + CSRF token)
-    A->>A: check size, header "PBDEMS2", store outside public/ with a random name
+    A->>A: check size, extension, finfo, header "PBDEMS2"; store outside public/ with a random name
     A->>D: INSERT demo (status = pending)
-    A-->>B: 202 {"data": {"id": 42}}
+    A-->>B: form: 303 /demos?uploaded=1 (JSON variant 202 {"data": {"id": 42}} comes with step 07)
     loop every few seconds
         B->>A: GET /api/demos/42/status
         A-->>B: {"data": {"status": "processing", "progress": 40}}
@@ -188,6 +189,8 @@ sequenceDiagram
     W->>D: claim one pending demo (transaction, FOR UPDATE SKIP LOCKED)
     W->>D: store duels, set status = ready (or failed + reason)
 ```
+
+The limit of 3 `pending`/`processing` demos per user throttles the worker queue, not total disk use: a user can still keep any number of finished demos. A hard quota would need `pg_advisory_xact_lock(user_id)` around a size sum plus the insert (future work; it would also close the small race that lets two parallel uploads exceed the limit by one).
 
 Saving a training set: `POST /api/training-sets` with JSON `{name, duelIds}` → the service checks that every duel
 belongs to the user, is trainable and is on the same map (max 5) → the set and its items are inserted in one
@@ -206,7 +209,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | GET, POST | `/password/forgot` | guest | send a reset link | planned (M6; the login page already links to `/forgot-password`, unify the address then) |
 | GET, POST | `/password/reset/{token:[a-f0-9]{64}}` | guest | set a new password | planned |
 | GET | `/demos` | user | list and upload page | exists (the list from `demos`; stats and `?outcome=` mock until M4) |
-| POST | `/demos` | user | upload | planned |
+| POST | `/demos` | user | upload (form, 303 `/demos?uploaded=1`; 422 with the error; 413 for a body over `post_max_size`) | exists |
 | GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (from `demos`, owner in SQL; duel list mock until M4) |
 | GET | `/api/demos/{id:\d+}/status` | owner | JSON status for polling | planned |
 | GET | `/hotspots?map=&days=&issue=&side=` | user | filtered hotspots | exists (mock; the four filters work on the mock data) |
@@ -227,7 +230,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 |-------|-------|----------------------------------|
 | `users` *(exists)* | email, name, password hash, role (USER/ADMIN), locale, weekly-summary opt-in | — |
 | `maps` *(exists)* | name, radar image path, `pos_x`, `pos_y`, `scale` | — |
-| `demos` *(exists)* | `file_path` (`demos/<32 hex>.dem`, relative to the storage root, unique), `status` (CHECK pending/processing/ready/failed), `progress` 0-100, `error_code` (set exactly when failed), `played_at`, `uploaded_at`, `processed_at`; raw-file-deleted time comes with the cleanup job; partial index on `uploaded_at` for the queue | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed |
+| `demos` *(exists)* | `file_path` (`demos/<32 hex>.dem`, relative to the storage root, unique), `status` (CHECK pending/processing/ready/failed), `progress` 0-100, `error_code` (set exactly when failed: `invalid_header`, `parse_error` or `unknown_map`), `played_at` (NULL: a CS2 demo header has no match date, so a `ready` demo needs only `map_id`, `processed_at` and progress 100, migration 005), `uploaded_at`, `processed_at`; raw-file-deleted time comes with the cleanup job; partial index on `uploaded_at` for the queue | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed |
 | `duels` | round, ticks, player spawn and death position, view angles, killer position, weapons, measured values, flashed, trainable | `demo_id` CASCADE (duels come from the demo) |
 | `diagnosis_types` | code, severity, translation key | — |
 | `duel_diagnoses` | measured value per diagnosis | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |

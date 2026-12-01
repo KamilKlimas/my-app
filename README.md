@@ -14,9 +14,11 @@ Po etapie M2 (konta) działają rejestracja, logowanie i wylogowanie na danych z
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
 Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki, kolumny „wynik” i „przegrane pojedynki”, filtr `?outcome=` i lista pojedynków na stronie dema to nadal dane przykładowe do M4 (zależą od tabeli `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
+Upload dema: formularz na `/demos` wysyła `POST /demos`. Serwer sprawdza rozszerzenie `.dem`, rozmiar (do 300 MB), typ przez `finfo` i nagłówek `PBDEMS2`, zapisuje plik pod losową nazwą w `storage/demos/` (poza `public/`, katalog jest w `.gitignore`) i dodaje rekord `pending` (w bazie tylko ścieżka względna). Maksymalnie 3 dema naraz w kolejce (`pending` + `processing`) na użytkownika. Sukces to przekierowanie na `/demos?uploaded=1`, błąd to 422 z komunikatem, ciało większe niż `post_max_size` to 413. Limity: nginx 320 MB, PHP 310 MB (`docker/php/duellab.ini`), kod 300 MB; po zmianie trzeba przebudować obrazy (`docker compose up --build -d`).
+
 **Motyw jasny i ciemny:** przycisk w nagłówku przełącza `data-theme` na `<html>`, a wybór zapisuje się w `localStorage`
 (klucz `theme`). Bez zapisanego wyboru obowiązuje ustawienie systemu (`prefers-color-scheme`). Powrót do ustawienia
-systemowego: w konsoli `localStorage.removeItem('theme'); location.reload();`. Pozostałe formularze (upload demo, panel admina) wysyłają żądania
+systemowego: w konsoli `localStorage.removeItem('theme'); location.reload();`. Pozostałe formularze (panel admina, usuwanie dema) wysyłają żądania
 do tras, które jeszcze nie istnieją, więc kończą się odpowiedzią 404. Każdy POST bez poprawnego tokenu CSRF (ukryte pole `_csrf`) dostaje 403.
 
 **Język (PL/EN):** teksty pochodzą z katalogów `lang/pl.php` i `lang/en.php`. Przyciski PL/EN w nagłówku zmieniają język

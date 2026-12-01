@@ -2,7 +2,7 @@
 require __DIR__ . '/partials/header.html.php';
 
 $playedAt = $demo->playedAt;
-assert($playedAt !== null && $demo->mapName !== null);
+assert($demo->mapName !== null);
 ?>
 
     <main>
@@ -10,7 +10,13 @@ assert($playedAt !== null && $demo->mapName !== null);
             <ol>
                 <li><a href="/demos"><?= $e($t('demos.heading')) ?></a></li>
                 <li><?= $e($demo->mapName) ?></li>
-                <li><time datetime="<?= $e($playedAt->format(DATE_ATOM)) ?>"><?= $e($t('common.date', ['at' => $playedAt])) ?></time></li>
+                <li>
+                    <?php if ($playedAt !== null): ?>
+                        <time datetime="<?= $e($playedAt->format(DATE_ATOM)) ?>"><?= $e($t('common.date', ['at' => $playedAt])) ?></time>
+                    <?php else: ?>
+                        &mdash;
+                    <?php endif; ?>
+                </li>
             </ol>
         </nav>
 
@@ -19,7 +25,11 @@ assert($playedAt !== null && $demo->mapName !== null);
                 <?= $e($demo->mapName) ?>
             </h1>
             <p>
-                <time datetime="<?= $e($playedAt->format(DATE_ATOM)) ?>"><?= $e($t('common.date_time', ['at' => $playedAt])) ?></time>
+                <?php if ($playedAt !== null): ?>
+                    <time datetime="<?= $e($playedAt->format(DATE_ATOM)) ?>"><?= $e($t('common.date_time', ['at' => $playedAt])) ?></time>
+                <?php else: ?>
+                    &mdash;
+                <?php endif; ?>
                 &middot; <?= $e($match['mode']) ?>
                 &middot; <?= $e($t('demo.rounds', ['count' => (int) $match['rounds']])) ?>
                 &middot; <?= $e($t('demo.parsed_in', ['seconds' => (int) $match['parsedIn']])) ?>

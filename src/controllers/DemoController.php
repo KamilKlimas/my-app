@@ -7,10 +7,13 @@ namespace App\Controller;
 use App\Http\CurrentUser;
 use App\Http\NotFound;
 use App\Http\Query;
+use App\Http\Redirect;
+use App\Http\UploadedFile;
 use App\Model\Demo;
 use App\Model\DemoStatus;
 use App\Model\User;
 use App\Service\DemoService;
+use App\Service\DemoUploadService;
 use App\View\View;
 
 final class DemoController extends AppController
@@ -31,32 +34,30 @@ final class DemoController extends AppController
         private readonly View $view,
         private readonly CurrentUser $currentUser,
         private readonly DemoService $demoService,
+        private readonly DemoUploadService $uploadService,
     ) {
     }
 
     public function index(): void
     {
-        $user = $this->user();
-        $mapNames = $this->demoService->mapNamesFor($user->id);
-        $filters = $this->selectedFilters($mapNames);
-        $demos = $this->demoService->listFor($user->id, $filters['map'] === 'all' ? null : $filters['map']);
+        $uploaded = (new Query($_GET))->string('uploaded', '') === '1';
 
-        $this->view->render('demos', [
-            'pageTitle' => 'demos.title',
-            'activeNav' => 'demos',
-            'user' => $user,
-            'stats' => self::STATS + [
-                'duelsPerMatch' => round(self::STATS['lostDuels'] / self::STATS['demosAnalysed'], 1),
-                'convertedPercent' => (int) round(self::STATS['trainableDuels'] / self::STATS['lostDuels'] * 100),
-                'topIssue' => self::ISSUES[0],
-            ],
-            'upload' => ['file' => 'match_2026-10-06_de_mirage.dem', 'progress' => 64],
-            'filters' => $filters,
-            'mapNames' => $mapNames,
-            'outcomeOptions' => self::OUTCOMES,
-            'demos' => $demos,
-            'totalDemos' => $this->demoService->totalFor($user->id),
-        ]);
+        $this->renderList($uploaded ? 'demos.uploaded' : null, null);
+    }
+
+    public function upload(): void
+    {
+        $file = UploadedFile::fromFiles($_FILES, 'demo');
+        $errorCode = $this->uploadService->upload($this->user()->id, $file);
+
+        if ($errorCode !== null) {
+            http_response_code(422);
+            $this->renderList(null, $errorCode);
+
+            return;
+        }
+
+        throw new Redirect('/demos?uploaded=1');
     }
 
     public function show(int $id): void
@@ -90,6 +91,36 @@ final class DemoController extends AppController
             'map' => in_array($map, $mapNames, true) ? $map : 'all',
             'outcome' => in_array($outcome, self::OUTCOMES, true) ? $outcome : 'all',
         ];
+    }
+
+    private function renderList(?string $noticeKey, ?string $uploadErrorCode): void
+    {
+        $user = $this->user();
+        $mapNames = $this->demoService->mapNamesFor($user->id);
+        $filters = $this->selectedFilters($mapNames);
+        $demos = $this->demoService->listFor($user->id, $filters['map'] === 'all' ? null : $filters['map']);
+
+        $this->view->render('demos', [
+            'pageTitle' => 'demos.title',
+            'activeNav' => 'demos',
+            'user' => $user,
+            'stats' => self::STATS + [
+                'duelsPerMatch' => round(self::STATS['lostDuels'] / self::STATS['demosAnalysed'], 1),
+                'convertedPercent' => (int) round(self::STATS['trainableDuels'] / self::STATS['lostDuels'] * 100),
+                'topIssue' => self::ISSUES[0],
+            ],
+            'noticeKey' => $noticeKey,
+            'uploadErrorCode' => $uploadErrorCode,
+            'uploadLimits' => [
+                'max' => intdiv(DemoUploadService::MAX_BYTES, 1024 * 1024),
+                'count' => DemoUploadService::MAX_ACTIVE_DEMOS,
+            ],
+            'filters' => $filters,
+            'mapNames' => $mapNames,
+            'outcomeOptions' => self::OUTCOMES,
+            'demos' => $demos,
+            'totalDemos' => $this->demoService->totalFor($user->id),
+        ]);
     }
 
     private function renderDemo(Demo $demo, User $user): void

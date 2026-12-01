@@ -13,9 +13,9 @@ Login, sessions, CSRF, SQL and translations exist since M2; the upload rules app
 - Repositories (`Repository/`, `App\Repository`): interfaces (`UserRepository`, `DemoRepository`) and their PDO implementations.
   They are the only place with SQL and map each row to a model by hand (`mapRow()`), not with `FETCH_CLASS`.
 - Services (`Service/`, `App\Service`) hold business logic and depend on repository interfaces, never on `PDO`:
-  `AuthService` (login check, registration rules), `AccountService` (account settings such as the language), `DemoService` (a user's demos; the owner is part of the query).
+  `AuthService` (login check, registration rules), `AccountService` (account settings such as the language), `DemoService` (a user's demos; the owner is part of the query), `DemoUploadService` (upload rules, `DemoStorage`).
 - `Http/` holds the request-side classes: `Session`, `Csrf`, `Query`, `CurrentUser` (the logged-in user), `Access` and `AccessGuard`
-  (who may open a route), and the `HttpException` family with `Redirect`.
+  (who may open a route), `UploadedFile` (one `$_FILES` entry) and `RequestSizeGuard` (413 before the CSRF check), and the `HttpException` family with `Redirect`.
 - `View/View.php` renders a template and gives it `$e`, `$t`, `$lang` and `$csrfToken`; `I18n/` holds `Locale` (which language) and
   `Translator` (key → text). Controllers pass translation keys, never text.
 
@@ -46,13 +46,16 @@ Login, sessions, CSRF, SQL and translations exist since M2; the upload rules app
 
 - SQL only through PDO prepared statements with bound parameters.
 - Check permissions before every protected action. Hiding a button in HTML is not protection.
-- Uploads: check the size, the real MIME type with `finfo` and the extension against a whitelist; save under a random name; store only the relative path in the database.
+- Uploads: `DemoUploadService` checks the size, the extension (whitelist), the real MIME type with `finfo` and the `PBDEMS2` header, and returns an error code, as `AuthService::register()` does.
+  Writing the file is behind the `DemoStorage` interface (`LocalDemoStorage`: random name, `storage/` outside `public/`), so unit tests never touch the disk.
+  Order: file first, then the row; a failed insert deletes the file. Only the relative path (`demos/<32 hex>.dem`) goes into the database.
+  The controller passes `App\Http\UploadedFile` (built from `$_FILES`; a non-scalar entry such as `demo[]` → 400), never the raw array.
 
 ## Routes and errors
 
 - A `{param}` placeholder matches digits only, so a non-numeric id (`/demos/abc`) matches no route and ends as 404.
   Missing record → 404. Malformed query or body input → 400, logged-in user without rights → 403,
-  not logged in → 401 for `/api/*` or a redirect to `/login` for pages (400, 403 and 404 exist so far; `AccessGuard` throws the redirect and the 403). A failed database connection → 503.
+  not logged in → 401 for `/api/*` or a redirect to `/login` for pages (400, 403, 404 and 413 exist so far; `AccessGuard` throws the redirect and the 403). A failed database connection → 503.
 - Error statuses are thrown as `App\Http\HttpException` subclasses and rendered only in `public/index.php`;
   redirects are thrown as `App\Http\Redirect` (303, local paths only).
 - No `die()`, `exit`, `var_dump` or `print_r` in committed code; exception: a `bin/` CLI script ends with `exit(1)` on failure so the caller sees a non-zero status. Errors end with a proper HTTP status and a user-friendly page.

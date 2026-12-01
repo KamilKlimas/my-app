@@ -19,6 +19,7 @@ use App\Http\CurrentUser;
 use App\Http\HttpException;
 use App\Http\NotFound;
 use App\Http\Redirect;
+use App\Http\RequestSizeGuard;
 use App\Http\ServiceUnavailable;
 use App\Http\Session;
 use App\I18n\Locale;
@@ -29,6 +30,8 @@ use App\Routing;
 use App\Service\AccountService;
 use App\Service\AuthService;
 use App\Service\DemoService;
+use App\Service\DemoUploadService;
+use App\Service\LocalDemoStorage;
 use App\View\View;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
@@ -39,6 +42,8 @@ try {
     $csrf->ensureToken();
     $locale = Locale::resolve($session->string(Locale::SESSION_KEY), $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null);
     $view = new View(Translator::forLocale($locale), $csrf, $_SERVER['REQUEST_URI']);
+    RequestSizeGuard::fromIni((string) ini_get('post_max_size'))
+        ->check($_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_LENGTH'] ?? null);
     $csrf->verifyRequest($_SERVER['REQUEST_METHOD'], $_POST);
     $database = (new ConnectionFactory())->create(DatabaseConfig::fromEnvironment(getenv()));
 
@@ -56,8 +61,10 @@ try {
     $accountService = new AccountService($userRepository);
     $localeController = fn (): LocaleController => new LocaleController($session, $currentUser, $accountService);
 
-    $demoService = new DemoService(new PdoDemoRepository($database));
-    $demoController = fn (): DemoController => new DemoController($view, $currentUser, $demoService);
+    $demoRepository = new PdoDemoRepository($database);
+    $demoService = new DemoService($demoRepository);
+    $uploadService = new DemoUploadService($demoRepository, new LocalDemoStorage(dirname(__DIR__) . '/storage'));
+    $demoController = fn (): DemoController => new DemoController($view, $currentUser, $demoService, $uploadService);
     $hotspotController = fn (): HotspotController => new HotspotController($view, $currentUser);
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
     $adminController = fn (): AdminController => new AdminController($view, $currentUser);
@@ -70,6 +77,7 @@ try {
     $routing->post('/logout', $securityController, 'logout', Access::Anyone);
     $routing->post('/locale', $localeController, 'change', Access::Anyone);
     $routing->get('/demos', $demoController, 'index', Access::User);
+    $routing->post('/demos', $demoController, 'upload', Access::User);
     $routing->get('/demos/{id}', $demoController, 'show', Access::User);
     $routing->get('/hotspots', $hotspotController, 'index', Access::User);
     $routing->get('/training', $trainingController, 'index', Access::User);

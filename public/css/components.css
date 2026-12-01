@@ -170,6 +170,11 @@
   display: none;
 }
 
+.dropzone__error {
+  color: var(--color-danger);
+  font: 600 var(--text-xs) / 1.4 var(--font-mono);
+}
+
 .dropzone__hint {
   color: var(--color-muted);
   font: 400 var(--text-xs) / 1.4 var(--font-mono);

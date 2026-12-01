@@ -50,6 +50,22 @@ final class PdoDemoRepository implements DemoRepository
         return (int) $statement->fetchColumn();
     }
 
+    public function countActiveForUser(int $userId): int
+    {
+        $statement = $this->database->prepare(
+            "SELECT COUNT(*) FROM demos WHERE user_id = :user_id AND status IN ('pending', 'processing')",
+        );
+        $statement->execute(['user_id' => $userId]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    public function create(int $userId, string $filePath): void
+    {
+        $statement = $this->database->prepare('INSERT INTO demos (user_id, file_path) VALUES (:user_id, :file_path)');
+        $statement->execute(['user_id' => $userId, 'file_path' => $filePath]);
+    }
+
     public function mapNamesForUser(int $userId): array
     {
         $statement = $this->database->prepare(

@@ -17,3 +17,6 @@ notes/
 
 # Local drafts of agent playbooks for areas that aren't built yet
 .agents/drafts/
+
+# Uploaded demos (created by LocalDemoStorage at the first upload)
+storage/

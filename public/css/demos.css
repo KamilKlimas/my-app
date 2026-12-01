@@ -112,22 +112,9 @@
   letter-spacing: 0.08em;
 }
 
-.upload-progress {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.upload-progress__label {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  overflow-wrap: anywhere;
-  font: 400 var(--text-xs) / 1.4 var(--font-mono);
-}
-
-.upload-progress__value {
-  color: var(--color-accent);
-  font-weight: 600;
+.quick-upload__notice {
+  color: var(--color-success);
+  font: 600 var(--text-xs) / 1.4 var(--font-mono);
 }
 
 .recent {

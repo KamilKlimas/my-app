@@ -1,6 +1,8 @@
 <?php
 // The one home of the demo upload form. Pages pick the look with $dropzoneClass (e.g. dropzone--compact).
 $dropzoneClass = $dropzoneClass ?? '';
+$uploadErrorCode = $uploadErrorCode ?? null;
+$uploadLimits = $uploadLimits ?? [];
 ?>
 <form class="dropzone <?= $e($dropzoneClass) ?>" method="post" action="/demos" enctype="multipart/form-data">
     <?php require __DIR__ . '/csrf-field.html.php'; ?>
@@ -11,7 +13,11 @@ $dropzoneClass = $dropzoneClass ?? '';
         <path d="M12 21v-9m-3.5 3.5L12 12l3.5 3.5" />
     </svg>
     <label class="dropzone__label" for="demo-file"><?= $e($t('upload.label')) ?></label>
-    <input class="dropzone__input" type="file" id="demo-file" name="demo" accept=".dem" required>
-    <p class="dropzone__hint"><?= $e($t('upload.hint')) ?></p>
+    <input class="dropzone__input" type="file" id="demo-file" name="demo" accept=".dem" required
+           <?= $uploadErrorCode !== null ? 'aria-invalid="true" aria-describedby="demo-file-error" autofocus' : '' ?>>
+    <?php if ($uploadErrorCode !== null): ?>
+        <small id="demo-file-error" class="dropzone__error" role="alert"><?= $e($t('upload.error.' . $uploadErrorCode, $uploadLimits)) ?></small>
+    <?php endif; ?>
+    <p class="dropzone__hint"><?= $e($t('upload.hint', $uploadLimits)) ?></p>
     <button class="button" type="submit"><?= $e($t('upload.submit')) ?></button>
 </form>

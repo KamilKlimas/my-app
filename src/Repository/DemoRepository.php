@@ -15,6 +15,11 @@ interface DemoRepository
 
     public function countForUser(int $userId): int;
 
+    /** Demos still waiting for the worker (pending or processing). */
+    public function countActiveForUser(int $userId): int;
+
+    public function create(int $userId, string $filePath): void;
+
     /** @return list<string> */
     public function mapNamesForUser(int $userId): array;
 }

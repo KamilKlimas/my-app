@@ -10,6 +10,7 @@ use App\Http\CurrentUser;
 use App\Http\Forbidden;
 use App\Http\Redirect;
 use App\Http\Session;
+use App\Http\Unauthorized;
 use App\I18n\Locale;
 use App\Model\Role;
 use App\Model\User;
@@ -43,6 +44,42 @@ final class AccessGuardTest extends TestCase
         $this->assertRedirectsTo('/login', $this->guardFor(null), Access::User);
     }
 
+    public function testApiUserRouteRejectsGuestWith401(): void
+    {
+        $this->expectException(Unauthorized::class);
+        $this->guardFor(null, true)->check(Access::User);
+    }
+
+    public function testApiAdminRouteRejectsGuestWith401(): void
+    {
+        $this->expectException(Unauthorized::class);
+        $this->guardFor(null, true)->check(Access::Admin);
+    }
+
+    public function testApiUserRoutePassesForUser(): void
+    {
+        $this->expectNotToPerformAssertions();
+        $this->guardFor(Role::User, true)->check(Access::User);
+    }
+
+    public function testApiAdminRouteForbidsUser(): void
+    {
+        $this->expectException(Forbidden::class);
+        $this->guardFor(Role::User, true)->check(Access::Admin);
+    }
+
+    public function testApiGuestRouteForbidsLoggedInUserInsteadOfRedirecting(): void
+    {
+        $this->expectException(Forbidden::class);
+        $this->guardFor(Role::User, true)->check(Access::Guest);
+    }
+
+    public function testApiAdminRoutePassesForAdmin(): void
+    {
+        $this->expectNotToPerformAssertions();
+        $this->guardFor(Role::Admin, true)->check(Access::Admin);
+    }
+
     public function testUserRoutePassesForUser(): void
     {
         $this->expectNotToPerformAssertions();
@@ -72,7 +109,7 @@ final class AccessGuardTest extends TestCase
         $this->guardFor(Role::Admin)->check(Access::Admin);
     }
 
-    private function guardFor(?Role $role): AccessGuard
+    private function guardFor(?Role $role, bool $api = false): AccessGuard
     {
         $repository = new InMemoryUserRepository();
 
@@ -81,7 +118,7 @@ final class AccessGuardTest extends TestCase
             $this->sessionData = [CurrentUser::SESSION_KEY => 5];
         }
 
-        return new AccessGuard(new CurrentUser(new Session($this->sessionData), $repository));
+        return new AccessGuard(new CurrentUser(new Session($this->sessionData), $repository), $api);
     }
 
     private function assertRedirectsTo(string $path, AccessGuard $guard, Access $access): void

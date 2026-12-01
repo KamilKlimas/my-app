@@ -8,7 +8,7 @@ use App\Model\Role;
 
 final class AccessGuard
 {
-    public function __construct(private readonly CurrentUser $currentUser)
+    public function __construct(private readonly CurrentUser $currentUser, private readonly bool $api)
     {
     }
 
@@ -22,14 +22,14 @@ final class AccessGuard
 
         if ($access === Access::Guest) {
             if ($user !== null) {
-                throw new Redirect('/demos');
+                throw $this->api ? new Forbidden() : new Redirect('/demos');
             }
 
             return;
         }
 
         if ($user === null) {
-            throw new Redirect('/login');
+            throw $this->api ? new Unauthorized() : new Redirect('/login');
         }
 
         if ($access === Access::Admin && $user->role !== Role::Admin) {

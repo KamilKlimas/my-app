@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controller\AdminController;
+use App\Controller\Api\DemoStatusController;
 use App\Controller\DefaultController;
 use App\Controller\DemoController;
 use App\Controller\HotspotController;
@@ -14,9 +15,11 @@ use App\Database\ConnectionFailed;
 use App\Database\DatabaseConfig;
 use App\Http\Access;
 use App\Http\AccessGuard;
+use App\Http\ApiPath;
 use App\Http\Csrf;
 use App\Http\CurrentUser;
 use App\Http\HttpException;
+use App\Http\JsonResponse;
 use App\Http\NotFound;
 use App\Http\Redirect;
 use App\Http\RequestSizeGuard;
@@ -36,6 +39,9 @@ use App\View\View;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
+$isApi = ApiPath::matches($_SERVER['REQUEST_URI']);
+$json = new JsonResponse();
+
 try {
     $session = Session::start(Session::secureFromEnvironment(getenv()));
     $csrf = new Csrf($session);
@@ -44,7 +50,11 @@ try {
     $view = new View(Translator::forLocale($locale), $csrf, $_SERVER['REQUEST_URI']);
     RequestSizeGuard::fromIni((string) ini_get('post_max_size'))
         ->check($_SERVER['REQUEST_METHOD'], $_SERVER['CONTENT_LENGTH'] ?? null);
-    $csrf->verifyRequest($_SERVER['REQUEST_METHOD'], $_POST);
+    $csrf->verifyRequest(
+        $_SERVER['REQUEST_METHOD'],
+        $_POST,
+        $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null,
+    );
     $database = (new ConnectionFactory())->create(DatabaseConfig::fromEnvironment(getenv()));
 
     $userRepository = new PdoUserRepository($database);
@@ -67,9 +77,10 @@ try {
     $demoController = fn (): DemoController => new DemoController($view, $currentUser, $demoService, $uploadService);
     $hotspotController = fn (): HotspotController => new HotspotController($view, $currentUser);
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
+    $demoStatusController = fn (): DemoStatusController => new DemoStatusController($currentUser, $demoService, $json);
     $adminController = fn (): AdminController => new AdminController($view, $currentUser);
 
-    $routing = new Routing(new AccessGuard($currentUser));
+    $routing = new Routing(new AccessGuard($currentUser, $isApi));
     $routing->get('/login', $securityController, 'login', Access::Guest);
     $routing->post('/login', $securityController, 'authenticate', Access::Guest);
     $routing->get('/register', $securityController, 'register', Access::Guest);
@@ -82,6 +93,7 @@ try {
     $routing->get('/hotspots', $hotspotController, 'index', Access::User);
     $routing->get('/training', $trainingController, 'index', Access::User);
     $routing->get('/admin', $adminController, 'index', Access::Admin);
+    $routing->get('/api/demos/{id}/status', $demoStatusController, 'show', Access::User);
     $routing->get('/', $securityController, 'home', Access::Anyone);
 
     $routeFound = $routing->dispatch(
@@ -94,8 +106,12 @@ try {
     }
 } catch (Redirect $redirect) {
     header('Location: ' . $redirect->path(), true, 303);
-} catch (HttpException $error) {
-    (new DefaultController($view))->error($error);
-} catch (ConnectionFailed) {
-    (new DefaultController($view))->error(new ServiceUnavailable());
+} catch (HttpException|ConnectionFailed $error) {
+    $error = $error instanceof ConnectionFailed ? new ServiceUnavailable() : $error;
+
+    if ($isApi) {
+        $json->sendError($error);
+    } else {
+        (new DefaultController($view))->error($error);
+    }
 }

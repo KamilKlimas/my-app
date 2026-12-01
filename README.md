@@ -43,15 +43,20 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa    |
 | `/training`        | `TrainingController::index`    | zestawy treningowe                             |
 | `/admin`           | `AdminController::index`       | panel administratora                           |
+| `GET /api/demos/{id}/status` | `Api\DemoStatusController::show` | JSON ze statusem i postępem własnego dema; gość → 401 JSON, cudze lub nieistniejące id → 404 JSON |
 | każda inna         | `DefaultController::error`     | strona 404                                     |
 
 Dostęp: `/login` i `/register` (GET i POST) tylko dla gościa (zalogowany → 303 na `/demos`); `/demos`, `/demos/{id}`, `/hotspots`,
 `/training` dla zalogowanego (gość → 303 na `/login`); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
 `/`, `POST /logout` i `POST /locale` dla każdego. Sprawdza to `AccessGuard` przed kontrolerem, więc ukryty link to nie jedyna ochrona.
 
+Ścieżki `/api/*` odpowiadają JSON-em, także błędami: `{"data": {...}}` albo `{"error": {"code": "not_found", "status": 404}}` (401 zamiast przekierowania, 403, 404, 400, 413, 503).
+POST pod `/api/*` przyjmuje token CSRF w nagłówku `X-CSRF-Token` (formularze dalej w polu `_csrf`).
+Przykład: `curl -i -b jar http://localhost:8080/api/demos/1/status`.
+
 `{id}` dopasowuje tylko cyfry, więc np. `/demos/abc` nie pasuje do żadnej trasy i zwraca 404.
-Parametr query podany jako tablica (np. `/demos?map[]=x`) kończy się stroną 400. Każdy błąd (400, 403, 404, 503) to wyjątek `HttpException`, który `public/index.php`
-łapie w jednym miejscu i renderuje przez `DefaultController::error`.
+Parametr query podany jako tablica (np. `/demos?map[]=x`) kończy się stroną 400. Każdy błąd (400, 401, 403, 404, 413, 503) to wyjątek `HttpException`, który `public/index.php`
+łapie w jednym miejscu i renderuje przez `DefaultController::error`; pod `/api/*` odpowiada JSON-em przez `JsonResponse`.
 
 Filtr na `/demos` to zwykły formularz GET: `map` przyjmuje `all` albo mapę z dem zalogowanego użytkownika, `outcome` przyjmuje
 `all`, `win` lub `loss` (do M4 bez efektu: tabela `demos` nie ma jeszcze wyniku meczu). Każda inna wartość wraca do `all`. Dema bez wyniku

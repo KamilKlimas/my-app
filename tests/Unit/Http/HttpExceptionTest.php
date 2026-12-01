@@ -10,6 +10,7 @@ use App\Http\HttpException;
 use App\Http\NotFound;
 use App\Http\PayloadTooLarge;
 use App\Http\ServiceUnavailable;
+use App\Http\Unauthorized;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -19,6 +20,7 @@ final class HttpExceptionTest extends TestCase
     {
         return [
             'bad request' => [new BadRequest(), 400],
+            'unauthorized' => [new Unauthorized(), 401],
             'forbidden' => [new Forbidden(), 403],
             'not found' => [new NotFound(), 404],
             'payload too large' => [new PayloadTooLarge(), 413],

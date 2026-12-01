@@ -7,6 +7,7 @@ namespace App\Http;
 final class Csrf
 {
     public const FIELD_NAME = '_csrf';
+    public const HEADER_NAME = 'X-CSRF-Token';
     private const SESSION_KEY = 'csrf_token';
 
     public function __construct(private Session $session)
@@ -37,14 +38,14 @@ final class Csrf
     }
 
     /** @param array<string, mixed> $post */
-    public function verifyRequest(string $method, array $post): void
+    public function verifyRequest(string $method, array $post, ?string $header = null): void
     {
         if ($method !== 'POST') {
             return;
         }
 
         $expected = $this->session->string(self::SESSION_KEY);
-        $given = $post[self::FIELD_NAME] ?? null;
+        $given = $post[self::FIELD_NAME] ?? $header;
 
         if ($expected === null || !is_string($given) || !hash_equals($expected, $given)) {
             throw new Forbidden();

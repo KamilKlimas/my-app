@@ -70,7 +70,9 @@ Services talk over the `pg-network` network by service name, so the app reaches 
 - Consequences: a POST to an unknown URL without a token is 403, not 404. An upload larger than `post_max_size` empties `$_POST`,
   which would end as 403 instead of "file too large". Since M3 `RequestSizeGuard` runs first in `public/index.php`: a POST whose `CONTENT_LENGTH`
   exceeds `post_max_size` → `PayloadTooLarge` (413), before the token check.
-- `/api/*` (M3): the token goes in the `X-CSRF-Token` header instead of a form field.
+- `/api/*` (M3): `verifyRequest()` takes the token from the `_csrf` field or, when the field is absent, from the `X-CSRF-Token` header
+  (`$_SERVER['HTTP_X_CSRF_TOKEN']`). Same check, same 403, still every POST. A `fetch` with a JSON body has no form field, and a page on another
+  origin cannot set a custom header without CORS permission, so the header protects as the field does. A wrong field is not rescued by a valid header.
 
 ### Login
 
@@ -165,8 +167,17 @@ public/index.php → src/Routing.php → controller → service → repository i
 - HTTP errors as exceptions (M2): an action, and later a guard or the CSRF check, stops the request by throwing
   `BadRequest`, `Forbidden` or `NotFound`; `public/index.php` catches `HttpException` once and renders the error page.
   A redirect is a thrown `Redirect` (303 See Other, local path only), because `exit` is banned and cannot be tested.
-  Returning a response object instead would change every action and the router. `Unauthorized` (401) comes with the first `/api/*` route,
-  since pages redirect to `/login`.
+  Returning a response object instead would change every action and the router. `Unauthorized` (401) exists since M3 step 06 and is thrown only
+  for `/api/*`, since pages redirect to `/login`.
+- JSON API (M3): one rule, the path prefix `/api/` (`ApiPath::matches()`), evaluated once in `public/index.php`. It is a flag handed to `AccessGuard`
+  (401 instead of the redirect: `fetch` follows a 303 silently, lands on the HTML login page with 200 and the script thinks the session is alive)
+  and used by the `catch`, so every `HttpException` under `/api/` (also an unknown path, 413, 503) becomes JSON. A new `Access` level or a flag per route
+  would multiply cases; `Routing` did not change. `JsonResponse` is the only place with `json_encode` (`JSON_THROW_ON_ERROR`), the headers and the
+  status-to-code table. Success `{"data": {...}}`, error `{"error": {"code": "not_found", "status": 404}}`; the text for the user is chosen by JS from `data-*`,
+  so translations stay in `lang/` and the HTML error page needs no `error.401.*` keys (it never shows a 401). Someone else's demo is 404, as on the pages.
+  The 401 carries no `WWW-Authenticate` header on purpose: the cookie session is not an HTTP auth scheme, and the client is our own JS reacting to the status.
+  It is 401, not 403, because the meaning is "not authenticated". The login form rejected 401 for the opposite reason (see the login section: it would need that header
+  and a form has no use for it), so forms and the API differ: a form shows a page, the API tells a script what happened. The API never redirects: a logged-in user on a `Guest` route gets 403.
 
 ## Request flows
 
@@ -184,7 +195,7 @@ sequenceDiagram
     A-->>B: form: 303 /demos?uploaded=1 (JSON variant 202 {"data": {"id": 42}} comes with step 07)
     loop every few seconds
         B->>A: GET /api/demos/42/status
-        A-->>B: {"data": {"status": "processing", "progress": 40}}
+        A-->>B: {"data": {"status": "processing", "progress": 40}} (401 JSON for a guest, 404 JSON for a foreign id)
     end
     W->>D: claim one pending demo (transaction, FOR UPDATE SKIP LOCKED)
     W->>D: store duels, set status = ready (or failed + reason)
@@ -211,7 +222,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | GET | `/demos` | user | list and upload page | exists (the list from `demos`; stats and `?outcome=` mock until M4) |
 | POST | `/demos` | user | upload (form, 303 `/demos?uploaded=1`; 422 with the error; 413 for a body over `post_max_size`) | exists |
 | GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (from `demos`, owner in SQL; duel list mock until M4) |
-| GET | `/api/demos/{id:\d+}/status` | owner | JSON status for polling | planned |
+| GET | `/api/demos/{id:\d+}/status` | owner | JSON `{"data": {"status", "progress", "errorCode"?, "map"?}}` for polling; guest 401, foreign or missing id 404 (JSON) | exists |
 | GET | `/hotspots?map=&days=&issue=&side=` | user | filtered hotspots | exists (mock; the four filters work on the mock data) |
 | GET | `/training` | user | the user's training sets | exists (mock) |
 | POST | `/api/training-sets` | user | JSON, create a set | planned |

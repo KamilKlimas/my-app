@@ -74,6 +74,65 @@ final class DemoServiceTest extends TestCase
         $this->assertSame(['de_mirage'], $this->service->mapNamesFor(20));
     }
 
+    public function testStatusOfReadyDemoHasProgressAndMap(): void
+    {
+        $this->assertSame(['status' => 'ready', 'progress' => 100, 'map' => 'de_mirage'], $this->service->statusFor(10, 1));
+    }
+
+    public function testStatusOfPendingDemoHasOnlyStatusAndProgress(): void
+    {
+        $service = $this->statusService(DemoStatus::Pending, 0, null);
+
+        $this->assertSame(['status' => 'pending', 'progress' => 0], $service->statusFor(10, 7));
+    }
+
+    public function testStatusOfProcessingDemoReportsProgress(): void
+    {
+        $service = $this->statusService(DemoStatus::Processing, 40, null);
+
+        $this->assertSame(['status' => 'processing', 'progress' => 40], $service->statusFor(10, 7));
+    }
+
+    public function testStatusOfFailedDemoCarriesErrorCode(): void
+    {
+        $service = $this->statusService(DemoStatus::Failed, 0, 'parse_error');
+
+        $this->assertSame(['status' => 'failed', 'progress' => 0, 'errorCode' => 'parse_error'], $service->statusFor(10, 7));
+    }
+
+    public function testStatusOfFailedDemoWithoutCodeOmitsErrorCode(): void
+    {
+        $service = $this->statusService(DemoStatus::Failed, 0, null);
+
+        $this->assertSame(['status' => 'failed', 'progress' => 0], $service->statusFor(10, 7));
+    }
+
+    public function testStatusOfReadyDemoWithoutMapOmitsMap(): void
+    {
+        $service = $this->statusService(DemoStatus::Ready, 100, null);
+
+        $this->assertSame(['status' => 'ready', 'progress' => 100], $service->statusFor(10, 7));
+    }
+
+    public function testStatusOfDemoOfSomeoneElseIsNull(): void
+    {
+        $this->assertNull($this->service->statusFor(10, 4));
+    }
+
+    public function testStatusOfUnknownDemoIsNull(): void
+    {
+        $this->assertNull($this->service->statusFor(10, 999));
+    }
+
+    private function statusService(DemoStatus $status, int $progress, ?string $errorCode): DemoService
+    {
+        $time = new \DateTimeImmutable('2026-10-06 21:40');
+        $repository = new InMemoryDemoRepository();
+        $repository->add(new Demo(7, 10, null, sprintf('demos/%032x.dem', 7), $status, $progress, $errorCode, null, $time, null));
+
+        return new DemoService($repository);
+    }
+
     /**
      * @param list<Demo> $demos
      * @return list<int>

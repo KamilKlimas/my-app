@@ -107,6 +107,78 @@ final class CsrfTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testPostWithMatchingHeaderTokenPasses(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+        $csrf->ensureToken();
+
+        $csrf->verifyRequest('POST', [], $csrf->token());
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testPostWithWrongHeaderTokenIsForbidden(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+        $csrf->ensureToken();
+
+        $this->expectException(Forbidden::class);
+        $csrf->verifyRequest('POST', [], str_repeat('0', 64));
+    }
+
+    public function testPostWithEmptyHeaderTokenIsForbidden(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+        $csrf->ensureToken();
+
+        $this->expectException(Forbidden::class);
+        $csrf->verifyRequest('POST', [], '');
+    }
+
+    public function testPostWithoutFieldAndHeaderIsForbidden(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+        $csrf->ensureToken();
+
+        $this->expectException(Forbidden::class);
+        $csrf->verifyRequest('POST', [], null);
+    }
+
+    public function testWrongFieldIsForbiddenEvenWithValidHeader(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+        $csrf->ensureToken();
+
+        $this->expectException(Forbidden::class);
+        $csrf->verifyRequest('POST', [Csrf::FIELD_NAME => 'wrong'], $csrf->token());
+    }
+
+    public function testValidFieldPassesEvenWithWrongHeader(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+        $csrf->ensureToken();
+
+        $csrf->verifyRequest('POST', [Csrf::FIELD_NAME => $csrf->token()], str_repeat('0', 64));
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testGetIgnoresMissingHeader(): void
+    {
+        $data = [];
+        $csrf = new Csrf(new Session($data));
+
+        $csrf->verifyRequest('GET', [], null);
+
+        $this->addToAssertionCount(1);
+    }
+
     public function testPostWithoutTokenFieldIsForbidden(): void
     {
         $data = [];

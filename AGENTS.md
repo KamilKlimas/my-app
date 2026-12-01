@@ -77,7 +77,13 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 - `/` only redirects (see route access); `/demos` is "My demos"
   (stats, quick upload, table filtered by `?map=` and `?outcome=`). Unknown URLs render the `error` page (404) with the shared partials;
   a malformed query parameter (`?map[]=x`) renders it with 400. Every error status comes from a thrown `HttpException`
-  rendered in one place; `Forbidden` (403) is thrown by the CSRF check and by `AccessGuard`; `PayloadTooLarge` (413) by `RequestSizeGuard`; `Redirect` is used by `AccessGuard`, `/`, `POST /login`, `POST /register`, `POST /logout` and `POST /locale`. `ServiceUnavailable` (503) covers a failed database connection.
+  rendered in one place; `Forbidden` (403) is thrown by the CSRF check and by `AccessGuard`; `PayloadTooLarge` (413) by `RequestSizeGuard`; `Unauthorized` (401) by `AccessGuard` on `/api/*` only; `Redirect` is used by `AccessGuard`, `/`, `POST /login`, `POST /register`, `POST /logout` and `POST /locale`. `ServiceUnavailable` (503) covers a failed database connection.
+- JSON API (`/api/*`): `ApiPath::matches()` decides by the path prefix `/api/`, once per request in `public/index.php`; that flag goes to `AccessGuard`
+  (a guest gets `Unauthorized` 401 instead of a 303 to `/login`) and to the `catch`, which answers every `HttpException` there (also 400, 403, 404, 413, 503, and an unknown `/api/...` path or `/api/demos/abc/status`)
+  through `App\Http\JsonResponse` instead of the HTML error page. Success: `{"data": {...}}`; error: `{"error": {"code": "not_found", "status": 404}}` (a code, never translated text).
+  Headers: `Content-Type: application/json; charset=utf-8`, `X-Content-Type-Options: nosniff` (`Cache-Control: no-store` comes from the session).
+  `GET /api/demos/{id}/status` (`App\Controller\Api\DemoStatusController`, `Access::User`) returns `status`, `progress`, plus `errorCode` when `failed` and `map` when `ready`;
+  someone else's or a missing demo is 404 (`DemoService::statusFor()`). A POST under `/api/*` is checked like every POST; the token may come in the `_csrf` field or the `X-CSRF-Token` header.
 - Translations: `lang/pl.php` and `lang/en.php` are flat arrays of dotted keys (`login.title`) whose values are ICU MessageFormat
   patterns; `App\I18n\Translator` formats them with `MessageFormatter` (extension `intl`) and `View::render()` passes it to every
   template as the closure `$t('key', ['name' => value])`, next to `$e` and `$lang`. Syntax used: `{name}`,
@@ -143,12 +149,13 @@ public/views/partials/        header.html.php (doctype, <head>, top bar, nav), f
 public/css/                   stylesheets, linked by the header partial
 public/js/                    browser scripts, loaded as modules by the footer partial (theme.js)
 src/Routing.php               App\Routing: get()/post() routes, {param} placeholders, dispatch()
-src/controllers/              App\Controller\*: AppController (empty base type the router checks) and one controller per area
+src/controllers/              App\Controller\*: AppController (empty base type the router checks) and one controller per area;
+                              `Api/` (`App\Controller\Api\*`): JSON controllers, no `View`
 src/View/                     App\View\View: renders a template with $e, $t, $lang and $csrfToken; built once in index.php
 src/I18n/                     App\I18n\Locale (pl|en, picks the request language), Translator, MissingTranslation
 lang/                         pl.php, en.php: translation catalogues, identical key sets
-src/Http/                     App\Http\Query (typed $_GET access), Session (starts the session, typed $_SESSION access), Csrf (token, POST check), HttpException + BadRequest/Forbidden/NotFound/PayloadTooLarge/ServiceUnavailable
-                              (400/403/404/413/503), Redirect (303 to a local path), Access (route levels), AccessGuard (checks them),
+src/Http/                     App\Http\Query (typed $_GET access), Session (starts the session, typed $_SESSION access), Csrf (token, POST check), HttpException + BadRequest/Unauthorized/Forbidden/NotFound/PayloadTooLarge/ServiceUnavailable
+                              (400/401/403/404/413/503), ApiPath + JsonResponse (the `/api/` prefix, JSON output), Redirect (303 to a local path), Access (route levels), AccessGuard (checks them),
                               CurrentUser (the logged-in user from the session id), UploadedFile (one `$_FILES` entry as a value object),
                               RequestSizeGuard (413 before the CSRF check)
 src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed,
@@ -173,7 +180,8 @@ nginx → `public/index.php` → `Routing::dispatch()` (method + regex) → `Acc
 → template in `public/views/` with the partials. No route matched → `public/index.php` throws `NotFound`.
 One `try` in `public/index.php` first opens the database connection, then dispatches. It catches `Redirect` (`Location` + 303),
 any `HttpException` and `ConnectionFailed` (as `ServiceUnavailable`) → `DefaultController::error()`,
-which sets the status and renders the `error` page. Throw before `render()`, otherwise part of the page is already sent.
+which sets the status and renders the `error` page. Under `/api/` (`ApiPath::matches()`) the same catch answers through `JsonResponse::sendError()`,
+and JSON actions end with `JsonResponse::sendData()` instead of `render()`. Throw before `render()`, otherwise part of the page is already sent.
 
 - **Routes:** `$routing->get('/demos/{id}', DemoController::class, 'show', Access::User);` in `public/index.php`. The `Access` argument
   is required, so no route exists without a decision about who may open it. `{name}` matches digits only,
@@ -217,7 +225,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 
 **HTTP**
 - Status codes: malformed input → 400; not logged in → 401 for `/api/*`, redirect to `/login` for pages; logged in but not allowed → 403;
-  missing record → 404; database down → 503. Today 400, 403, 404, 413 and 503 exist as exceptions (401 comes with the first `/api/*` route): `/demos/abc` matches no route,
+  missing record → 404; database down → 503. Today 400, 401, 403, 404, 413 and 503 exist as exceptions (401 only for `/api/*`, which answers errors as JSON): `/demos/abc` matches no route,
   `/demos/0` and unknown ids render the 404 error page, a non-string query parameter renders the 400 one.
 - After a successful POST, redirect (Post/Redirect/Get) instead of rendering.
 
@@ -232,7 +240,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 - Input: cast and whitelist on the server. The client is never a source of user id or role.
 - Every route that changes data needs a CSRF token and a server-side authorization check. The token check runs centrally
   for every POST (`Csrf::verifyRequest()` in `public/index.php`, `hash_equals`, 403 on failure); authorization is the route's `Access` level, checked by `AccessGuard` before the controller (ownership of a record comes with the `demos` table).
-  Every POST form includes `partials/csrf-field.html.php`. Future `/api/*` calls send the token in the `X-CSRF-Token` header.
+  Every POST form includes `partials/csrf-field.html.php`. `/api/*` calls (`fetch`) send the token in the `X-CSRF-Token` header; `Csrf::verifyRequest()` accepts the field or the header, with the same check.
 - Passwords only via `password_hash()` / `password_verify()`. SQL only as prepared statements with bound parameters;
   identifiers (sort column, direction) only from a whitelist.
 - Sessions: `session_regenerate_id(true)` after login; cookie `HttpOnly`, `SameSite=Lax`, `Secure` in production; logout destroys the session.
@@ -247,7 +255,7 @@ which sets the status and renders the `error` page. Throw before `render()`, oth
 Don't scaffold these ahead of time. The change that builds an item moves its rules into the sections above.
 
 - Database: the remaining tables from `docs/architecture.md`; Mermaid ERD in the README and a full export in `database/duellab.sql`.
-- The same layers (Controller → Service → Repository interface) for demos, hotspots and training sets, with "owner" checked on the record (`demos.user_id`), and `Unauthorized` (401) for `/api/*`.
+- The same layers (Controller → Service → Repository interface) for demos, hotspots and training sets, with "owner" checked on the record (`demos.user_id`).
 - JavaScript modules in `public/js/`, all network calls through one `api.js`; JSON API under `/api/`.
 - Uploads of map radar images, the demo-parsing `worker`, `cron` jobs, e-mail through PHPMailer and Mailpit.
 

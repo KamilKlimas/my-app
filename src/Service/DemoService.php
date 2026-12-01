@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\Demo;
+use App\Model\DemoStatus;
 use App\Repository\DemoRepository;
 
 final class DemoService
@@ -33,5 +34,27 @@ final class DemoService
     public function findFor(int $userId, int $demoId): ?Demo
     {
         return $this->demos->findOwned($userId, $demoId);
+    }
+
+    /** @return ?array<string, int|string> null when the demo is missing or not the user's */
+    public function statusFor(int $userId, int $demoId): ?array
+    {
+        $demo = $this->demos->findOwned($userId, $demoId);
+
+        if ($demo === null) {
+            return null;
+        }
+
+        $status = ['status' => $demo->status->value, 'progress' => $demo->progress];
+
+        if ($demo->status === DemoStatus::Failed && $demo->errorCode !== null) {
+            $status['errorCode'] = $demo->errorCode;
+        }
+
+        if ($demo->status === DemoStatus::Ready && $demo->mapName !== null) {
+            $status['map'] = $demo->mapName;
+        }
+
+        return $status;
     }
 }

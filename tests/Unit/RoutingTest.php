@@ -31,7 +31,7 @@ final class RoutingTest extends TestCase
     protected function setUp(): void
     {
         $this->users = new InMemoryUserRepository();
-        $this->routing = new Routing(new AccessGuard(new CurrentUser(new Session($this->sessionData), $this->users)));
+        $this->routing = new Routing(new AccessGuard(new CurrentUser(new Session($this->sessionData), $this->users), false));
     }
 
     public function testStaticRouteCallsItsAction(): void

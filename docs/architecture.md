@@ -157,7 +157,7 @@ public/index.php → src/Routing.php → controller → service → repository i
   by value when it is created, so a factory defined earlier would capture undefined variables.
 - Equal login timing (M2): for an unknown e-mail `AuthService` still runs `password_verify()` against a fixed bcrypt hash
   of the same cost. Otherwise the missing bcrypt work makes the answer measurably faster and reveals which e-mails have accounts.
-- Layers for users only (M2): the other controllers keep mock data until the milestones that build their data.
+- Layers for users and demos (M2, M3): the other controllers keep mock data until the milestones that build their data. Ownership of a demo is a condition in the SQL (`WHERE d.id = :id AND d.user_id = :user_id`), so a missing and a foreign id both end as 404. That SQL is verified by curl with two accounts; unit tests cover `DemoService` against an in-memory double, and there are no database integration tests.
 - Malformed vs unknown query input (M1): a parameter that is not a string (`?map[]=x`, PHP turns it into an array)
   cannot be interpreted, so it is 400. A string outside the whitelist (`?map=foo`) falls back to the default, so an
   old or hand-edited link still opens the page. `BadRequest` is one of the `HttpException` subclasses.
@@ -195,8 +195,8 @@ transaction → `201` with the new id.
 
 ## Routes
 
-"Mock" means the page exists and renders hard-coded data from its controller. Until `demos` exists, `owner` routes use the `user` level;
-the record check (`demos.user_id` = the current user) is added with the table in M3.
+"Mock" means the page exists and renders hard-coded data from its controller. `owner` routes use the route level `user`;
+the record check is a condition in the query of `PdoDemoRepository::findOwned` (`demos.user_id` = the current user), so a foreign and a missing id both end as 404.
 
 | Method | Path | Access | Purpose | Status |
 |--------|------|--------|---------|--------|
@@ -205,9 +205,9 @@ the record check (`demos.user_id` = the current user) is added with the table in
 | POST | `/logout` | all | ends the session; a guest just gets a fresh session | exists |
 | GET, POST | `/password/forgot` | guest | send a reset link | planned (M6; the login page already links to `/forgot-password`, unify the address then) |
 | GET, POST | `/password/reset/{token:[a-f0-9]{64}}` | guest | set a new password | planned |
-| GET | `/demos` | user | list and upload page | exists (mock) |
+| GET | `/demos` | user | list and upload page | exists (the list from `demos`; stats and `?outcome=` mock until M4) |
 | POST | `/demos` | user | upload | planned |
-| GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (mock; level `user`) |
+| GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (from `demos`, owner in SQL; duel list mock until M4) |
 | GET | `/api/demos/{id:\d+}/status` | owner | JSON status for polling | planned |
 | GET | `/hotspots?map=&days=&issue=&side=` | user | filtered hotspots | exists (mock; the four filters work on the mock data) |
 | GET | `/training` | user | the user's training sets | exists (mock) |
@@ -227,7 +227,7 @@ the record check (`demos.user_id` = the current user) is added with the table in
 |-------|-------|----------------------------------|
 | `users` *(exists)* | email, name, password hash, role (USER/ADMIN), locale, weekly-summary opt-in | — |
 | `maps` *(exists)* | name, radar image path, `pos_x`, `pos_y`, `scale` | — |
-| `demos` | file path, status, progress, error, played/uploaded/processed times, raw-file-deleted time | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed |
+| `demos` *(exists)* | `file_path` (`demos/<32 hex>.dem`, relative to the storage root, unique), `status` (CHECK pending/processing/ready/failed), `progress` 0-100, `error_code` (set exactly when failed), `played_at`, `uploaded_at`, `processed_at`; raw-file-deleted time comes with the cleanup job; partial index on `uploaded_at` for the queue | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed |
 | `duels` | round, ticks, player spawn and death position, view angles, killer position, weapons, measured values, flashed, trainable | `demo_id` CASCADE (duels come from the demo) |
 | `diagnosis_types` | code, severity, translation key | — |
 | `duel_diagnoses` | measured value per diagnosis | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |

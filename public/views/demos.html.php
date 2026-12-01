@@ -1,4 +1,8 @@
-<?php require __DIR__ . '/partials/header.html.php'; ?>
+<?php
+use App\Model\DemoStatus;
+
+require __DIR__ . '/partials/header.html.php';
+?>
 
     <main class="page">
         <header class="page-header">
@@ -98,49 +102,45 @@
                         </tr>
                     <?php endif; ?>
                     <?php foreach ($demos as $demo): ?>
-                        <?php $playedAt = new DateTimeImmutable($demo['playedAt']); ?>
-                        <tr class="table__row table__row--<?= $e($demo['status']) ?>">
-                            <th scope="row"><code class="map-name map-name--<?= $e($demo['status']) ?>"><?= $e($demo['map']) ?></code></th>
+                        <?php $status = $demo->status; ?>
+                        <?php $statusName = $status->value; ?>
+                        <tr class="table__row table__row--<?= $e($statusName) ?>">
+                            <th scope="row">
+                                <code class="map-name map-name--<?= $e($statusName) ?>"><?= $demo->mapName !== null ? $e($demo->mapName) : '&mdash;' ?></code>
+                            </th>
                             <td data-label="<?= $e($t('demos.column.played')) ?>">
-                                <time datetime="<?= $e($playedAt->format('Y-m-d\TH:i')) ?>">
-                                    <?= $e($t('common.date_time', ['at' => $playedAt])) ?>
-                                </time>
-                            </td>
-                            <td data-label="<?= $e($t('demos.column.score')) ?>">
-                                <?php if ($demo['score'] !== null): ?>
-                                    <span class="score">
-                                        <?= (int) $demo['score'][0] ?>&ndash;<?= (int) $demo['score'][1] ?>
-                                        <?php if ($demo['score'][0] > $demo['score'][1]): ?>
-                                            <abbr class="badge badge--win" title="<?= $e($t('common.win')) ?>"><?= $e($t('common.win_short')) ?></abbr>
-                                        <?php else: ?>
-                                            <abbr class="badge badge--loss" title="<?= $e($t('common.loss')) ?>"><?= $e($t('common.loss_short')) ?></abbr>
-                                        <?php endif; ?>
-                                    </span>
+                                <?php if ($demo->playedAt !== null): ?>
+                                    <time datetime="<?= $e($demo->playedAt->format(DATE_ATOM)) ?>">
+                                        <?= $e($t('common.date_time', ['at' => $demo->playedAt])) ?>
+                                    </time>
                                 <?php else: ?>
                                     &mdash;
                                 <?php endif; ?>
                             </td>
-                            <td class="table__lost" data-label="<?= $e($t('demos.column.lost')) ?>"><?= $demo['lostDuels'] !== null ? (int) $demo['lostDuels'] : '&mdash;' ?></td>
+                            <td data-label="<?= $e($t('demos.column.score')) ?>">&mdash;</td>
+                            <td class="table__lost" data-label="<?= $e($t('demos.column.lost')) ?>">&mdash;</td>
                             <td data-label="<?= $e($t('common.status')) ?>">
-                                <?php if ($demo['status'] === 'ready'): ?>
+                                <?php if ($status === DemoStatus::Ready): ?>
                                     <strong class="status status--ready"><?= $e($t('demos.status.ready')) ?></strong>
-                                <?php elseif ($demo['status'] === 'processing'): ?>
-                                    <strong class="status status--processing"><?= $e($t('demos.status.processing', ['progress' => (int) $demo['progress']])) ?></strong>
-                                    <progress class="progress progress--inline" value="<?= (int) $demo['progress'] ?>" max="100">
-                                        <?= (int) $demo['progress'] ?>%
+                                <?php elseif ($status === DemoStatus::Pending): ?>
+                                    <strong class="status status--processing"><?= $e($t('demos.status.pending')) ?></strong>
+                                <?php elseif ($status === DemoStatus::Processing): ?>
+                                    <strong class="status status--processing"><?= $e($t('demos.status.processing', ['progress' => (int) $demo->progress])) ?></strong>
+                                    <progress class="progress progress--inline" value="<?= (int) $demo->progress ?>" max="100">
+                                        <?= (int) $demo->progress ?>%
                                     </progress>
                                 <?php else: ?>
-                                    <strong class="status status--failed"><?= $e($t('demos.status.failed.' . $demo['error'])) ?></strong>
-                                    <small class="table__detail"><?= $e($t('demos.status.failed.' . $demo['error'] . '.detail')) ?></small>
+                                    <strong class="status status--failed"><?= $e($t('demos.status.failed.' . $demo->errorCode)) ?></strong>
+                                    <small class="table__detail"><?= $e($t('demos.status.failed.' . $demo->errorCode . '.detail')) ?></small>
                                 <?php endif; ?>
                             </td>
                             <td class="table__cell--action">
-                                <?php if ($demo['status'] === 'ready'): ?>
-                                    <a class="table__action" href="/demos/<?= (int) $demo['id'] ?>"><?= $e($t('demos.action.view')) ?></a>
-                                <?php elseif ($demo['status'] === 'processing'): ?>
+                                <?php if ($status === DemoStatus::Ready): ?>
+                                    <a class="table__action" href="/demos/<?= (int) $demo->id ?>"><?= $e($t('demos.action.view')) ?></a>
+                                <?php elseif ($status === DemoStatus::Pending || $status === DemoStatus::Processing): ?>
                                     <em class="table__action table__action--muted"><?= $e($t('demos.action.parsing')) ?></em>
                                 <?php else: ?>
-                                    <form method="post" action="/demos/<?= (int) $demo['id'] ?>/delete">
+                                    <form method="post" action="/demos/<?= (int) $demo->id ?>/delete">
                                         <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                                         <button type="submit" class="table__action table__action--danger"><?= $e($t('demos.action.remove')) ?></button>
                                     </form>

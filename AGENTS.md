@@ -16,8 +16,8 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
 
 ## Current state (after M2: accounts; lab 5: light and dark theme)
 
-- The demos, hotspots, training and admin pages render hard-coded mock data defined in the controllers; their tables come
-  with later milestones. The header shows the logged-in user from the database: every page controller gets `CurrentUser` through a factory and passes `'user' => $this->currentUser->user()`.
+- The hotspots, training and admin pages render hard-coded mock data defined in the controllers; their tables come
+  with later milestones. `/demos` and `/demos/{id}` read the logged-in user's demos from `demos` through `DemoService`; the stats, the score and lost-duels columns, the `?outcome=` filter and the duel list on the demo page stay mock until M4 (they need `duels`). `/demos?map=` filters on real data. The list is ordered newest upload first. The header shows the logged-in user from the database: every page controller gets `CurrentUser` through a factory and passes `'user' => $this->currentUser->user()`.
 - Login works against the database: `GET /login` (`SecurityController::login`) shows the form, `POST /login` (`authenticate`) checks it
   through `AuthService`. Success: `session_regenerate_id(true)`, `user_id` in the session, a new CSRF token, 303 to `/demos`.
   Failure: the form again with status 422, one generic message and the e-mail kept. An e-mail over 254 characters or a password
@@ -44,11 +44,13 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   and every POST form includes `partials/csrf-field.html.php`.
 - `public/index.php` opens one `PDO` connection per request (`App\Database\ConnectionFactory` from `DatabaseConfig::fromEnvironment(getenv())`),
   and `SecurityController` uses it through `PdoUserRepository` → `AuthService`. If the database is down, every page renders the `error` page with 503 and the cause goes to `docker compose logs php`.
+- Demo layers: `App\Model\Demo` and `DemoStatus`, `App\Repository\DemoRepository` with `PdoDemoRepository` (`findForUser()`, `findOwned()`, `countForUser()`, `mapNamesForUser()`), `App\Service\DemoService`.
+  Ownership is a condition in the SQL (`WHERE d.id = :id AND d.user_id = :user_id`), so a missing id and someone else's id both end as 404.
 - User layers: `App\Model\User` and `Role`, `App\Repository\UserRepository` with `PdoUserRepository::findByEmail()` (case-insensitive), `findById()`, `create()` and `updateLocale()`,
   `App\Service\AuthService::authenticate()` and `register()`, and `AccountService::changeLocale()`. Routes are registered inside the `try` in `public/index.php`, after the services exist,
   because a controller factory (`fn () => new SecurityController(...)`) captures them when it is created.
-- The database schema has `users` and `maps` (`database/migrations/001_create_users.sql`, `002_create_maps.sql`, and `003_seed_maps.sql` with six maps); only `PdoUserRepository` reads and writes `users`, called by `POST /login`, `POST /register` and `POST /locale`.
-  `database/seeds/demo_accounts.sql` inserts two demo accounts; `bin/migrate.php` runs it only when `APP_ENV=dev` (`ON CONFLICT DO NOTHING`,
+- The database schema has `users`, `maps` and `demos` (`database/migrations/001_create_users.sql`, `002_create_maps.sql`, `003_seed_maps.sql` with six maps, `004_create_demos.sql`: status CHECK, `error_code` set exactly when failed, `file_path` `demos/<32 hex>.dem`, user CASCADE, map RESTRICT, partial queue index); only `PdoDemoRepository` reads `demos`; only `PdoUserRepository` reads and writes `users`, called by `POST /login`, `POST /register` and `POST /locale`.
+  `database/seeds/demo_accounts.sql` inserts two demo accounts and four demos (ready/failed only, fake paths); `bin/migrate.php` runs it only when `APP_ENV=dev` (`ON CONFLICT DO NOTHING`,
   so it can be re-run by hand). It holds only bcrypt hashes; the demo password is in the README.
 - PHPUnit 12 is installed as a dev dependency and configured in `phpunit.xml` (suite `tests/Unit`, fails on warnings,
   notices and deprecations). `tests/Unit/RoutingTest.php` covers the router (static, `{id}`, method, query string,
@@ -56,7 +58,7 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   covers reading query parameters; `SessionTest.php` covers session access on a plain array and parsing `SESSION_SECURE`; `AccessGuardTest.php` covers every access level for a guest, a USER and an ADMIN; `CurrentUserTest.php` covers reading the user from the session id; `CsrfTest.php` covers the token and the POST check; `HttpExceptionTest.php` and `RedirectTest.php` cover status codes and local-only redirect targets;
   `tests/Unit/Database/DatabaseConfigTest.php` covers reading the `DB_*` variables and the DSN;
   `MigrationPlanTest.php` the choice of pending migration files, `tests/Unit/EnvironmentTest.php` `APP_ENV`;
-  `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`.
+  `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`; `DemoServiceTest.php` covers listing, the map filter, the owner check and map names against `Fixture/InMemoryDemoRepository.php`.
 - The only JavaScript is the theme: an inline anti-FOUC script in the header partial picks `data-theme` on `<html>`
   (saved `localStorage` `theme`, else `prefers-color-scheme`), and the module `public/js/theme.js` wires the Theme button.
   A switch cross-fades once via the View Transitions API (instant without support or with `prefers-reduced-motion`).
@@ -139,9 +141,9 @@ src/Http/                     App\Http\Query (typed $_GET access), Session (star
                               CurrentUser (the logged-in user from the session id)
 src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed,
                               MigrationPlan (pure choice of pending files), MigrationRunner; App\Environment (APP_ENV: dev|prod)
-src/Model/                    App\Model\*: User (readonly), Role (enum USER|ADMIN); no SQL
-src/Repository/               App\Repository\*: UserRepository (interface), PdoUserRepository; the only place with SQL
-src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings); depend on repository interfaces
+src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum); no SQL
+src/Repository/               App\Repository\*: UserRepository, DemoRepository (interfaces), PdoUserRepository, PdoDemoRepository; the only place with SQL
+src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos); depend on repository interfaces
 docker/                       Dockerfiles, nginx.conf, php entrypoint and duellab.ini, db/ (Postgres Dockerfile)
 bin/migrate.php               CLI: applies pending migrations (and the demo accounts when APP_ENV=dev)
 database/migrations/          NNN_verb_object.sql, run in name order; database/seeds/ holds dev-only data

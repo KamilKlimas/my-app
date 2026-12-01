@@ -7,19 +7,14 @@ namespace App\Controller;
 use App\Http\CurrentUser;
 use App\Http\NotFound;
 use App\Http\Query;
+use App\Model\Demo;
+use App\Model\DemoStatus;
+use App\Model\User;
+use App\Service\DemoService;
 use App\View\View;
 
 final class DemoController extends AppController
 {
-    private const DEMOS = [
-        ['id' => 1, 'map' => 'de_mirage', 'playedAt' => '2026-10-06 21:40', 'score' => [13, 10], 'lostDuels' => 9, 'status' => 'ready'],
-        ['id' => 2, 'map' => 'de_inferno', 'playedAt' => '2026-10-06 20:55', 'score' => [8, 13], 'lostDuels' => 12, 'status' => 'ready'],
-        ['id' => 3, 'map' => 'de_ancient', 'playedAt' => '2026-10-05 22:10', 'score' => null, 'lostDuels' => null, 'status' => 'processing', 'progress' => 40],
-        ['id' => 4, 'map' => 'de_nuke', 'playedAt' => '2026-10-04 19:30', 'score' => null, 'lostDuels' => null, 'status' => 'failed', 'error' => 'invalid_header'],
-        ['id' => 5, 'map' => 'de_anubis', 'playedAt' => '2026-10-03 18:05', 'score' => [13, 7], 'lostDuels' => 6, 'status' => 'ready'],
-        ['id' => 6, 'map' => 'de_dust2', 'playedAt' => '2026-10-02 19:15', 'score' => [11, 13], 'lostDuels' => 14, 'status' => 'ready'],
-    ];
-
     private const STATS = ['demosAnalysed' => 18, 'lostDuels' => 214, 'trainableDuels' => 137];
 
     // Ordered by share; the first one is the "Top issue" on /demos. Tone picks the colour in CSS.
@@ -35,17 +30,21 @@ final class DemoController extends AppController
     public function __construct(
         private readonly View $view,
         private readonly CurrentUser $currentUser,
+        private readonly DemoService $demoService,
     ) {
     }
 
     public function index(): void
     {
-        $filters = $this->selectedFilters();
+        $user = $this->user();
+        $mapNames = $this->demoService->mapNamesFor($user->id);
+        $filters = $this->selectedFilters($mapNames);
+        $demos = $this->demoService->listFor($user->id, $filters['map'] === 'all' ? null : $filters['map']);
 
         $this->view->render('demos', [
             'pageTitle' => 'demos.title',
             'activeNav' => 'demos',
-            'user' => $this->currentUser->user(),
+            'user' => $user,
             'stats' => self::STATS + [
                 'duelsPerMatch' => round(self::STATS['lostDuels'] / self::STATS['demosAnalysed'], 1),
                 'convertedPercent' => (int) round(self::STATS['trainableDuels'] / self::STATS['lostDuels'] * 100),
@@ -53,65 +52,47 @@ final class DemoController extends AppController
             ],
             'upload' => ['file' => 'match_2026-10-06_de_mirage.dem', 'progress' => 64],
             'filters' => $filters,
-            'mapNames' => self::mapNames(),
+            'mapNames' => $mapNames,
             'outcomeOptions' => self::OUTCOMES,
-            'demos' => $this->filterDemos($filters['map'], $filters['outcome']),
-            'totalDemos' => count(self::DEMOS),
+            'demos' => $demos,
+            'totalDemos' => $this->demoService->totalFor($user->id),
         ]);
     }
 
     public function show(int $id): void
     {
-        foreach (self::DEMOS as $demo) {
-            if ($demo['id'] === $id && $demo['status'] === 'ready') {
-                $this->renderDemo($demo);
+        $user = $this->user();
+        $demo = $this->demoService->findFor($user->id, $id);
 
-                return;
-            }
+        if ($demo === null || $demo->status !== DemoStatus::Ready) {
+            throw new NotFound();
         }
 
-        throw new NotFound();
+        $this->renderDemo($demo, $user);
     }
 
-    /** @return array{map: string, outcome: string} */
-    private function selectedFilters(): array
+    private function user(): User
+    {
+        return $this->currentUser->user() ?? throw new \LogicException('DemoController requires a logged-in user');
+    }
+
+    /**
+     * @param list<string> $mapNames
+     * @return array{map: string, outcome: string}
+     */
+    private function selectedFilters(array $mapNames): array
     {
         $query = new Query($_GET);
         $map = $query->string('map', 'all');
         $outcome = $query->string('outcome', 'all');
 
         return [
-            'map' => in_array($map, self::mapNames(), true) ? $map : 'all',
+            'map' => in_array($map, $mapNames, true) ? $map : 'all',
             'outcome' => in_array($outcome, self::OUTCOMES, true) ? $outcome : 'all',
         ];
     }
 
-    /** @return list<string> */
-    private static function mapNames(): array
-    {
-        return array_values(array_unique(array_column(self::DEMOS, 'map')));
-    }
-
-    // Stands in for a WHERE clause until demos come from the database.
-    private function filterDemos(string $map, string $outcome): array
-    {
-        $demos = array_filter(self::DEMOS, function (array $demo) use ($map, $outcome): bool {
-            if ($map !== 'all' && $demo['map'] !== $map) {
-                return false;
-            }
-
-            if ($outcome === 'all') {
-                return true;
-            }
-
-            // Demos without a score (still parsing or failed) are neither a win nor a loss.
-            return $demo['score'] !== null && ($demo['score'][0] > $demo['score'][1]) === ($outcome === 'win');
-        });
-
-        return array_values($demos);
-    }
-
-    private function renderDemo(array $demo): void
+    private function renderDemo(Demo $demo, User $user): void
     {
         $duels = [
             ['round' => 3, 'time' => '1:12', 'weapons' => 'AK-47 vs AWP', 'you' => 'Top Mid', 'enemy' => 'Window',
@@ -138,10 +119,11 @@ final class DemoController extends AppController
 
         $this->view->render('demo', [
             'pageTitle' => 'demo.title',
-            'pageTitleParameters' => ['map' => $demo['map']],
+            'pageTitleParameters' => ['map' => $demo->mapName],
             'activeNav' => 'demos',
-            'user' => $this->currentUser->user(),
+            'user' => $user,
             'demo' => $demo,
+            'lostDuels' => count($duels),
             'match' => ['mode' => 'Premier', 'rounds' => 23, 'parsedIn' => 48],
             'trainableCount' => 6,
             'selectedCount' => 4,

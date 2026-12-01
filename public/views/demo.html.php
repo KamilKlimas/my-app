@@ -1,26 +1,25 @@
 <?php
 require __DIR__ . '/partials/header.html.php';
 
-$playedAt = new DateTimeImmutable($demo['playedAt']);
-$won = $demo['score'][0] > $demo['score'][1];
+$playedAt = $demo->playedAt;
+assert($playedAt !== null && $demo->mapName !== null);
 ?>
 
     <main>
         <nav aria-label="<?= $e($t('demo.breadcrumb')) ?>">
             <ol>
                 <li><a href="/demos"><?= $e($t('demos.heading')) ?></a></li>
-                <li><?= $e($demo['map']) ?></li>
-                <li><time datetime="<?= $e($playedAt->format('Y-m-d')) ?>"><?= $e($t('common.date', ['at' => $playedAt])) ?></time></li>
+                <li><?= $e($demo->mapName) ?></li>
+                <li><time datetime="<?= $e($playedAt->format(DATE_ATOM)) ?>"><?= $e($t('common.date', ['at' => $playedAt])) ?></time></li>
             </ol>
         </nav>
 
         <header>
             <h1>
-                <?= $e($demo['map']) ?> &middot; <?= (int) $demo['score'][0] ?>&ndash;<?= (int) $demo['score'][1] ?>
-                <small><?= $e($t($won ? 'common.win' : 'common.loss')) ?></small>
+                <?= $e($demo->mapName) ?>
             </h1>
             <p>
-                <time datetime="<?= $e($playedAt->format('Y-m-d\TH:i')) ?>"><?= $e($t('common.date_time', ['at' => $playedAt])) ?></time>
+                <time datetime="<?= $e($playedAt->format(DATE_ATOM)) ?>"><?= $e($t('common.date_time', ['at' => $playedAt])) ?></time>
                 &middot; <?= $e($match['mode']) ?>
                 &middot; <?= $e($t('demo.rounds', ['count' => (int) $match['rounds']])) ?>
                 &middot; <?= $e($t('demo.parsed_in', ['seconds' => (int) $match['parsedIn']])) ?>
@@ -28,14 +27,14 @@ $won = $demo['score'][0] > $demo['score'][1];
             <dl>
                 <div>
                     <dt><?= $e($t('demos.column.lost')) ?></dt>
-                    <dd><?= (int) $demo['lostDuels'] ?></dd>
+                    <dd><?= (int) $lostDuels ?></dd>
                 </div>
                 <div>
                     <dt><?= $e($t('demo.trainable')) ?></dt>
                     <dd><?= (int) $trainableCount ?></dd>
                 </div>
             </dl>
-            <form method="post" action="/demos/<?= (int) $demo['id'] ?>/training-set">
+            <form method="post" action="/demos/<?= (int) $demo->id ?>/training-set">
                 <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                 <button type="submit"><?= $e($t('demo.build_set', ['count' => (int) $selectedCount])) ?></button>
             </form>
@@ -46,8 +45,8 @@ $won = $demo['score'][0] > $demo['score'][1];
             <p><?= $e($selectedDuel['weapons']) ?></p>
 
             <figure>
-                <div role="img" aria-label="<?= $e($t('demo.radar.label', ['map' => $demo['map']])) ?>">
-                    <?= $e($t('demo.radar.placeholder', ['map' => $demo['map']])) ?>
+                <div role="img" aria-label="<?= $e($t('demo.radar.label', ['map' => $demo->mapName])) ?>">
+                    <?= $e($t('demo.radar.placeholder', ['map' => $demo->mapName])) ?>
                 </div>
                 <figcaption>
                     <ul>
@@ -75,9 +74,9 @@ $won = $demo['score'][0] > $demo['score'][1];
 
         <section aria-labelledby="duels-heading">
             <h2 id="duels-heading"><?= $e($t('demos.column.lost')) ?></h2>
-            <p><?= $e($t('demo.duels_shown', ['shown' => count($duels), 'total' => (int) $demo['lostDuels']])) ?></p>
+            <p><?= $e($t('demo.duels_shown', ['shown' => count($duels), 'total' => (int) $lostDuels])) ?></p>
 
-            <form method="post" action="/demos/<?= (int) $demo['id'] ?>/training-set">
+            <form method="post" action="/demos/<?= (int) $demo->id ?>/training-set">
                 <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                 <ol>
                     <?php foreach ($duels as $duel): ?>
@@ -85,7 +84,7 @@ $won = $demo['score'][0] > $demo['score'][1];
                             <article>
                                 <header>
                                     <h3>
-                                        <a href="/demos/<?= (int) $demo['id'] ?>?round=<?= (int) $duel['round'] ?>">
+                                        <a href="/demos/<?= (int) $demo->id ?>?round=<?= (int) $duel['round'] ?>">
                                             R<?= (int) $duel['round'] ?> &middot; <?= $e($duel['time']) ?>
                                         </a>
                                     </h3>

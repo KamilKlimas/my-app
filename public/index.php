@@ -23,10 +23,12 @@ use App\Http\ServiceUnavailable;
 use App\Http\Session;
 use App\I18n\Locale;
 use App\I18n\Translator;
+use App\Repository\PdoDemoRepository;
 use App\Repository\PdoUserRepository;
 use App\Routing;
 use App\Service\AccountService;
 use App\Service\AuthService;
+use App\Service\DemoService;
 use App\View\View;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
@@ -54,7 +56,8 @@ try {
     $accountService = new AccountService($userRepository);
     $localeController = fn (): LocaleController => new LocaleController($session, $currentUser, $accountService);
 
-    $demoController = fn (): DemoController => new DemoController($view, $currentUser);
+    $demoService = new DemoService(new PdoDemoRepository($database));
+    $demoController = fn (): DemoController => new DemoController($view, $currentUser, $demoService);
     $hotspotController = fn (): HotspotController => new HotspotController($view, $currentUser);
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
     $adminController = fn (): AdminController => new AdminController($view, $currentUser);

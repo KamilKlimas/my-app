@@ -12,7 +12,7 @@ Po etapie M2 (konta) działają rejestracja, logowanie i wylogowanie na danych z
 `HttpOnly`, `SameSite=Lax`), role USER i ADMIN, CSRF na każdym POST i tłumaczenia PL/EN. Każda trasa ma poziom dostępu
 (akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z demami, hotspotami,
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
-Baza ma schemat (`users`, `maps`) i dane demo.
+Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki, kolumny „wynik” i „przegrane pojedynki”, filtr `?outcome=` i lista pojedynków na stronie dema to nadal dane przykładowe do M4 (zależą od tabeli `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
 **Motyw jasny i ciemny:** przycisk w nagłówku przełącza `data-theme` na `<html>`, a wybór zapisuje się w `localStorage`
 (klucz `theme`). Bez zapisanego wyboru obowiązuje ustawienie systemu (`prefers-color-scheme`). Powrót do ustawienia
@@ -36,8 +36,8 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `POST /login`      | `SecurityController::authenticate` | logowanie: sukces → 303 na `/demos`, złe dane → 422 z jednym ogólnym komunikatem |
 | `POST /logout`     | `SecurityController::logout`   | wylogowanie: niszczy sesję i ciasteczko, 303 na `/login` |
 | `POST /locale`     | `LocaleController::change`     | przełącznik PL/EN: język do sesji (zalogowanemu też do konta), 303 z powrotem na stronę; inny język niż `pl`/`en` → 400 |
-| `/demos`           | `DemoController::index`        | moje dema: statystyki, szybki upload, tabela z filtrem `?map=` i `?outcome=` |
-| `/demos/{id}`      | `DemoController::show`         | szczegóły dema; nieznane id → 404              |
+| `/demos`           | `DemoController::index`        | moje dema z bazy (tylko własne), tabela z filtrem `?map=`; statystyki i `?outcome=` na razie przykładowe |
+| `/demos/{id}`      | `DemoController::show`         | szczegóły gotowego dema; cudze, nieistniejące lub niegotowe id → 404 |
 | `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa    |
 | `/training`        | `TrainingController::index`    | zestawy treningowe                             |
 | `/admin`           | `AdminController::index`       | panel administratora                           |
@@ -51,8 +51,8 @@ Dostęp: `/login` i `/register` (GET i POST) tylko dla gościa (zalogowany → 3
 Parametr query podany jako tablica (np. `/demos?map[]=x`) kończy się stroną 400. Każdy błąd (400, 403, 404, 503) to wyjątek `HttpException`, który `public/index.php`
 łapie w jednym miejscu i renderuje przez `DefaultController::error`.
 
-Filtr na `/demos` to zwykły formularz GET: `map` przyjmuje `all` albo mapę obecną na liście dem, `outcome` przyjmuje
-`all`, `win` lub `loss`. Każda inna wartość wraca do `all`. Dema bez wyniku (w trakcie parsowania lub z błędem)
+Filtr na `/demos` to zwykły formularz GET: `map` przyjmuje `all` albo mapę z dem zalogowanego użytkownika, `outcome` przyjmuje
+`all`, `win` lub `loss` (do M4 bez efektu: tabela `demos` nie ma jeszcze wyniku meczu). Każda inna wartość wraca do `all`. Dema bez wyniku
 nie są ani wygraną, ani przegraną.
 
 ## Tech stack
@@ -168,7 +168,7 @@ Pełne konwencje i zasady dla agentów AI: [AGENTS.md](AGENTS.md).
 ├── bin/                    # migrate.php: uruchamia migracje
 ├── database/
 │   ├── migrations/         # NNN_*.sql: schemat i dane referencyjne (mapy)
-│   └── seeds/              # demo_accounts.sql: tylko APP_ENV=dev
+│   └── seeds/              # demo_accounts.sql: konta i kilka dem (ready/failed), tylko APP_ENV=dev
 ├── docker/
 │   ├── db/                 # obraz PostgreSQL
 │   ├── nginx/              # obraz i konfiguracja nginx

@@ -10,10 +10,10 @@ Login, sessions, CSRF, SQL and translations exist since M2; the upload rules app
   not the session. The routes themselves are registered in `public/index.php`.
 - Controllers (`controllers/`, namespace `App\Controller`) read the request, validate input, call the logic and choose the view or response. They print no HTML and contain no SQL.
 - Models (`Model/`, `App\Model`) are immutable data objects (`readonly`) with no SQL and no PDO. Fixed value sets are backed enums (`Role`).
-- Repositories (`Repository/`, `App\Repository`): an interface (`UserRepository`) and its PDO implementation (`PdoUserRepository`).
+- Repositories (`Repository/`, `App\Repository`): interfaces (`UserRepository`, `DemoRepository`) and their PDO implementations.
   They are the only place with SQL and map each row to a model by hand (`mapRow()`), not with `FETCH_CLASS`.
 - Services (`Service/`, `App\Service`) hold business logic and depend on repository interfaces, never on `PDO`:
-  `AuthService` (login check, registration rules), `AccountService` (account settings such as the language).
+  `AuthService` (login check, registration rules), `AccountService` (account settings such as the language), `DemoService` (a user's demos; the owner is part of the query).
 - `Http/` holds the request-side classes: `Session`, `Csrf`, `Query`, `CurrentUser` (the logged-in user), `Access` and `AccessGuard`
   (who may open a route), and the `HttpException` family with `Redirect`.
 - `View/View.php` renders a template and gives it `$e`, `$t`, `$lang` and `$csrfToken`; `I18n/` holds `Locale` (which language) and

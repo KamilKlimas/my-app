@@ -1,6 +1,6 @@
 # DuelLab: architecture
 
-Status: target design, last updated 2026-12-01 (end of M3; the live deploy is still pending). Parts not in the repository yet are marked *(planned)*.
+Status: target design, last updated 2026-12-01 (end of M3; the app is submitted running locally in Docker, there is no live deploy). Parts not in the repository yet are marked *(planned)*.
 This file records decisions and their reasons. Coding rules are in the `AGENTS.md` files.
 
 ## Why it looks like this
@@ -67,7 +67,7 @@ sequenceDiagram
 
 ### Production
 
-The files are ready and were run locally (`DOMAIN=localhost`); there is no live server yet. Commands and the server setup: `deployment.md`. Decisions that cannot be read from the files:
+The files are ready and were run locally (`DOMAIN=localhost`); they are an optional extra, because the instructor accepts the development stack on localhost for the submission (`roadmap.md` → Decisions). Commands and the server setup: `deployment.md`. Decisions that cannot be read from the files:
 
 - A standalone `compose.production.yaml`, not an override of the dev file (the lab's approach, and clearer at the demo); the price is repeated service definitions. Project name fixed (`name: duellab`), so volume names never change.
 - Caddy (`caddy:2-alpine`) terminates HTTPS and renews certificates by itself; nginx stays behind it and still serves static files and talks to PHP-FPM. Only Caddy publishes ports (80, 443); the database publishes 5432 on `127.0.0.1` only, for an SSH tunnel.

@@ -34,9 +34,9 @@ Status as of 2026-12-01 (week 5). Plan assumes about 8–10 hours a week. Week 1
 - Open from M2 (the rest was done in M3): an e-mail to the owner of an address someone tried to register again, and a "show password" button (M6);
   the `/forgot-password` link and the planned `/password/forgot` need one address.
 
-- M3 first deploy and upload (closed 2026-12-01 except the live deploy; planned for week 4, so about a week late):
+- M3 first deploy and upload (closed 2026-12-01; planned for week 4, so about a week late; the live deploy was dropped on 2026-12-02, see Decisions):
   - Production configuration: PHP image targets `dev` and `prod` (no PHPUnit, `display_errors` off in prod), `.dockerignore`, `compose.production.yaml` with Caddy (HTTPS), nginx, PHP, the worker and PostgreSQL,
-    `docs/deployment.md` for the server. Run locally with `DOMAIN=localhost`; not on a server yet.
+    `docs/deployment.md` for a server. Run locally with `DOMAIN=localhost`; an optional extra, the submission does not need it.
   - Migration runner (`bin/migrate.php`, `schema_migrations`, a transaction and an advisory lock per run); the demo accounts are a dev-only seed (`APP_ENV=dev`).
   - Table `demos` (status, progress, error code, CHECKs, FK with `ON DELETE`), "My demos" and the demo page read it; the owner is a condition in the SQL.
   - Upload: `POST /demos` (form) and `POST /api/demos` (fetch), size and extension and `finfo` and `PBDEMS2` checks, random name, storage outside `public/`, 413 before the CSRF check, at most 3 active demos per user.
@@ -44,20 +44,18 @@ Status as of 2026-12-01 (week 5). Plan assumes about 8–10 hours a week. Week 1
   - Browser modules `api.js` (the only `fetch`), `demo-upload.js`, `demo-status.js`: upload without a reload and status polling with loading, success and error states.
   - Worker (Python, `demoparser2`): claims the oldest `pending` demo with `FOR UPDATE SKIP LOCKED`, reads the header (the map), sets `ready` or `failed` with `invalid_header`, `parse_error` or `unknown_map`.
   - Tests: PHPUnit 252, pytest 44.
-- Open from M3: the live deploy (a server, a domain, a certificate, the checks in `deployment.md`: first deploy, then the update with uploads and the worker, and a large upload from another network);
-  requeueing demos stuck in `processing` (cron, M6); `played_at` stays NULL (a CS2 header has no match date); a healthcheck on `php` before the worker starts;
+- Open from M3: requeueing demos stuck in `processing` (cron, M6); `played_at` stays NULL (a CS2 header has no match date); a healthcheck on `php` before the worker starts;
   worker memory for full parsing (M4); a per-user disk quota; the real client IP behind the proxy before any rate limit; one shared helper for `parse_url` in `Routing` and `ApiPath`.
 
 ## Current milestone: M4, analysis (week 5 on)
 
-Exit criteria: see M4 in the table below. It starts with the live deploy from M3, because hosting problems are cheapest to find early.
-The first step is the deploy (a server, DNS, HTTPS, then the update with uploads and the worker), then the worker reads the whole demo (duels).
+Exit criteria: see M4 in the table below. The first step is the worker reading the whole demo (duels).
 
 ## Next milestones
 
 | Milestone | Weeks | Exit criteria |
 |-----------|-------|---------------|
-| M4 analysis | 5–7 | the live deploy from M3, lost duels, diagnoses showing the measured value next to the threshold, Hotspots page with the database view, radar view; pattern check on 10 own demos |
+| M4 analysis | 5–7 | lost duels, diagnoses showing the measured value next to the threshold, Hotspots page with the database view, radar view; pattern check on 10 own demos |
 | M5 training | 8 | training sets, "Train this spot" from a hotspot, `.cfg` export with the export date stored, tests for the generator |
 | M6 admin and background | 9 | maps with radar upload, queue panel, CRON jobs (including requeueing stuck demos), e-mail; before/after rate for each trained pattern |
 | M7 polish and docs | 10–11 | WCAG report, responsiveness, Security Bingo table, README with ERD, `.sql` export |
@@ -66,15 +64,13 @@ The first step is the deploy (a server, DNS, HTTPS, then the update with uploads
 M3 ran a week over its plan, so M4 takes a third week and every later milestone moves one week; the buffer shrinks from two weeks to one.
 If time runs short, see the cut list below.
 
-## Pending decisions
+## Decisions
 
-Hosting for the deployment (`criteria.md` item 36 points here):
+Hosting (`criteria.md` item 36 points here), decided 2026-12-02:
 
-- For now the app runs locally in Docker Compose. No paid VPS.
-- Later the server moves to the owner's own Raspberry Pi (ARM, so the worker needs an arm64 image), bought when prices drop. Rough cost of a Pi 5 8 GB server: 900–1 400 zł (RAM prices rose four times in 2026).
-- Item 36 needs a public address that works outside the owner's computer. Options until the Pi exists: a tunnel from the local machine (Cloudflare Tunnel or Tailscale Funnel), which works only while the machine is on.
-- Open: ask the course instructor whether hosting on the owner's own hardware (laptop or Pi) satisfies item 36. Fallback if not: a small VPS (Hetzner, about €5–6 a month, or student credits).
-- Open: check which language the worker is written in and whether it has arm64 images. (Answer: Python 3.13 with `demoparser2`; check that the runtime image builds for arm64.)
+- The instructor accepts the project running locally in Docker on localhost. The submission is the development stack (`docker compose up --build -d`, http://localhost:8080); no server, domain, certificate or public URL.
+- `compose.production.yaml`, `docker/caddy/Caddyfile` and `docs/deployment.md` stay as an optional extra (production configuration, tried locally with `DOMAIN=localhost`).
+- A server (for example the owner's own Raspberry Pi, which needs an arm64 worker image) remains an idea for after the course, not a task.
 
 ## If time runs short, cut in this order
 

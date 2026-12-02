@@ -89,7 +89,8 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   A worker killed mid-demo leaves it `processing`: nothing takes `processing` rows until the M6 requeue job (by hand: `UPDATE demos SET status = 'pending', progress = 0 WHERE id = … AND status = 'processing'`).
 - Production: `compose.production.yaml` (standalone, project `duellab`) runs Caddy (automatic HTTPS) → nginx → PHP-FPM → PostgreSQL plus the worker,
   a named volume `demo-storage` for uploads (php read-write, worker read-only) and only Caddy (and the database on `127.0.0.1`) publishing ports. The files are ready and the stack runs locally with `DOMAIN=localhost`,
-  but the **live deploy has not happened yet** (no server): the procedure is `docs/deployment.md`, and the first item of the next milestone.
+  and the procedure for a server is `docs/deployment.md`. **No live deploy is planned:** the instructor accepts the app running locally in Docker on localhost, so the submission is the development stack
+  (`docker compose up`); the production files are an optional extra (`docs/roadmap.md` → Decisions).
 - Other forms in the templates (`/admin/maps`, delete demo, ...) post to routes that don't exist yet, so with a valid token they get 404.
 - `/` only redirects (see route access); `/demos` is "My demos"
   (stats, quick upload, table filtered by `?map=` and `?outcome=`). Unknown URLs render the `error` page (404) with the shared partials;
@@ -292,7 +293,6 @@ and JSON actions end with `JsonResponse::sendData()` instead of `render()`. Thro
 
 Don't scaffold these ahead of time. The change that builds an item moves its rules into the sections above.
 
-- The live deploy: `compose.production.yaml` and `docs/deployment.md` are ready and were tried locally; a real server, domain and certificate are still missing (first item of M4).
 - Database: the remaining tables from `docs/architecture.md` (`duels` and the rest); Mermaid ERD in the README and a full export in `database/duellab.sql`.
 - The worker reading the whole demo (duels, positions; M4) and the same layers (Controller → Service → Repository interface) for hotspots and training sets.
 - Uploads of map radar images, `cron` jobs (including requeueing stuck `processing` demos), e-mail through PHPMailer and Mailpit.

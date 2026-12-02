@@ -18,8 +18,8 @@ Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny konte
 (w transakcji z `FOR UPDATE SKIP LOCKED`, więc dwa workery nigdy nie wezmą tego samego), czyta nagłówek pliku i zapisuje mapę. Błąd to kod: `invalid_header` (to nie jest demo),
 `parse_error` (plik uszkodzony lub obcięty) albo `unknown_map` (mapy nie ma w tabeli `maps`). Pojedynki worker zacznie wyciągać w M4. Status widać na `/demos` i odświeża się sam, bez przeładowania strony.
 
-Wdrożenie na serwer (Caddy z HTTPS → nginx → PHP → PostgreSQL + worker) opisuje [docs/deployment.md](docs/deployment.md); pliki są gotowe (`compose.production.yaml`) i sprawdzone lokalnie,
-**publicznego adresu jeszcze nie ma** (brak serwera), więc link do działającej aplikacji pojawi się tutaj po pierwszym deployu.
+Aplikacja do oddania działa lokalnie w Dockerze: `docker compose up --build -d`, potem http://localhost:8080 (prowadzący akceptuje uruchomienie na localhost, więc nie ma publicznego adresu).
+Opcjonalnie: stos produkcyjny (Caddy z HTTPS → nginx → PHP → PostgreSQL + worker) z `compose.production.yaml` opisuje [docs/deployment.md](docs/deployment.md); sprawdzony lokalnie z `DOMAIN=localhost`.
 
 Upload dema: formularz na `/demos` wysyła `POST /api/demos` przez `fetch` (a bez JS zwykły `POST /demos`). Serwer sprawdza rozszerzenie `.dem`, rozmiar (do 300 MB), typ przez `finfo` i nagłówek `PBDEMS2`, zapisuje plik pod losową nazwą w `storage/demos/` (poza `public/`, katalog jest w `.gitignore`) i dodaje rekord `pending` (w bazie tylko ścieżka względna). Maksymalnie 3 dema naraz w kolejce (`pending` + `processing`) na użytkownika. Przez `fetch` sukces to 202 i nowy wiersz w tabeli bez przeładowania; bez JS to 303 na `/demos?uploaded=1`. Błąd to 422 z kodem i komunikatem, ciało większe niż `post_max_size` to 413. Limity: nginx 320 MB, PHP 310 MB (`docker/php/duellab.ini`), kod 300 MB; po zmianie trzeba przebudować obrazy (`docker compose up --build -d`).
 

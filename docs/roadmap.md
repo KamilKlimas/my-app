@@ -108,8 +108,13 @@ Both only add a new way for demos to reach the existing queue; the worker and th
 - **Detect new FACEIT matches.** The FACEIT Data API (standard key) finds the player by SteamID64 and lists their matches
   with a link to the match room, where the user downloads the demo and uploads it.
 
-Needs: `users.steam_id`, `demos.source` and a unique `demos.external_match_id`, `STEAM_API_KEY` and `FACEIT_API_KEY`
-in `.env.example`.
+Needs: `demos.source` and a unique `demos.external_match_id`, `STEAM_API_KEY` and `FACEIT_API_KEY` in `.env.example`.
+(`users.steam_id` already exists from M4: the player picks themselves in a demo through it, typed in at registration or in the account settings; the OpenID link would only verify it.)
+
+One more idea, not about the queue:
+
+- **Thresholds that follow the player's skill level.** M4 uses one global set of diagnosis thresholds (`diagnosis_types.threshold`), tuned by hand.
+  Per-tier or per-user thresholds need data from many players; the table can take an override table later without changing the worker or the views.
 
 ## Out of scope this semester
 

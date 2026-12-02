@@ -1,0 +1,351 @@
+# DuelLab: M4 TODO (analysis, weeks 5–7)
+
+Based on `origin/main` at `eadd529` (2026-12-01, "after closing M3"); the local repo was fast-forwarded to it on 2026-12-02. Exit criteria from `roadmap.md` (M4):
+lost duels, diagnoses that show the measured value next to the threshold,
+a Hotspots page backed by a database view, a radar view, and a pattern check on 10 own demos.
+
+How to use this file:
+- Work top to bottom. One task = one agent session = one or a few small commits. Tick the box when "Done when" holds.
+- Start every agent session with: "Read `AGENTS.md`, `docs/todo-m4.md` and the skill named in the task. Do task T<n> only."
+- **[ASK]** = the agent proposes a diff and waits for the owner (schema, `docker/`, `compose*.yaml`, `src/Routing.php`, new dependency).
+- Commit format `type(scope): imperative message`, directly on `main`, e.g. `feat(db): add duels table`.
+- Conventions that already exist and must be followed (details in `AGENTS.md`):
+  layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
+  controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
+  errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
+  (next free number: **006**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
+  JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
+
+---
+
+## Phase 0: sync and housekeeping
+
+### T0. Bring the local repo up to date
+- [x] Done 2026-12-02: local `main` was 41 commits behind and is now fast-forwarded to `origin/main` (`eadd529`). `docs/roadmap.md` is the origin version plus your
+  local "Pending decisions" (hosting) section, which was not on origin; that change is uncommitted, so commit it (`docs(roadmap): add pending hosting decisions`) or drop it.
+- [x] Done 2026-12-02: roadmap committed as two changes (`7cdaaaf` hosting decisions, `98e8fe1` Steam ID and skill-based thresholds ideas).
+- [x] Done 2026-12-02: stack up, migrations 001–005 applied; PHPUnit **252 tests green**, worker pytest **44 passed**.
+  Gotcha: the local `vendor/` was an October leftover with `autoload.php` but no packages, so the entrypoint (it only checks `autoload.php`) skipped `composer install`
+  and `vendor/bin/phpunit` was missing; fixed by hand with `docker compose exec -T php composer install`.
+- [x] Done 2026-12-02: logged in as `nightowl@example.com` (303 → `/demos`); `/demos`, `/demos/1`, `/hotspots` → 200; `/demos/abc`, `/demos/999999` → 404; guest `/demos` → 303 `/login`.
+- **Done when:** the app runs, both test suites are green, `git status` is clean except this file.
+
+### T1. The live deploy: dropped
+- [x] Dropped 2026-12-02: the instructor accepts the app running locally in Docker on localhost, so the submission is the development stack (`docker compose up`).
+  No server, DNS or public URL. The production files stay as an optional extra. Recorded in `roadmap.md` → Decisions, `criteria.md` item 36, AGENTS.md and README.
+
+### T2. Restore the playbooks M4 needs
+- [ ] Follow `CLAUDE.local.md` → "Draft playbooks": restore `db-change` and `cs2-duel-scenarios` now, `security-check` at T25.
+  Update each to the real code (migrations are in `database/migrations/`, not `docker/db/` or `database/init/`; models, not `Domain/`; Python worker), keep the
+  description identical in `.agents/skills/` and `.claude/skills/`, add a row to the AGENTS.md Skills table and the CLAUDE.md bullet. One commit per skill.
+- **Done when:** both skills load and the tables list them.
+
+---
+
+## Phase 1: spike and decisions
+
+### T3. Spike: what can `demoparser2` 0.41.4 give us?  (no production code)
+- [ ] With 1–2 of your own demos in a scratch script (not committed, or under `worker/spike/`), answer and write down in `architecture.md` → "Parser facts for M4":
+  1. Events and fields: `player_death` (attacker/victim ids, weapon, headshot, tick), `weapon_fire`, `player_hurt`, `player_blind`/flash duration, `round_start`/`round_end`, team scores.
+  2. Per-tick props via `parse_ticks`: position `X/Y/Z`, `pitch`, `yaw`, velocity (or speed), flash duration, **spotted/visibility flags if they exist**, active weapon, team/side.
+  3. Peak memory and time on a normal demo (the docs estimate about 2× the file size, up to 1.4 GiB) and on the biggest one you have.
+  4. How to get the demo's final score and the number of rounds, the match duration (does the header or file info expose playback ticks, or is it `(last round_end tick − first round_start tick) / 64`?), and the player list (steamid, name, team).
+- **Done when:** each of the four has an answer with a code snippet; the visibility question has a yes/no.
+
+### T4. Record the decisions  (write into `architecture.md`, delete the question from "Open technical questions")
+All nine were decided with the owner on 2026-12-02. This task is only copying them into `architecture.md` (and deleting the answered questions there).
+
+- [x] **D1. Where diagnosis runs: decided, the Python worker.** The worker is the only writer after parsing, and "ready" must be atomic with the duels, so the rules run there, in one module `diagnosis.py`.
+  Thresholds live in the database (`diagnosis_types.threshold`, D9), not in code, so the worker and the PHP pages read the same number. Rules are unit-tested with pytest
+  (valid and invalid case per rule); the PHP side is tested for everything it does. (The PHP alternative would need a second trigger after the worker: a new demo status plus a PHP CLI loop.)
+- [x] **D2. Which player is "me"?** A demo has about 10 players; the app needs the user's. **Decided by the owner: the account carries a Steam ID** (`users.steam_id`, SteamID64),
+  so nobody picks a player per demo. The worker stores the player list (`demo_players`) and **all** lost duels of every player; the tracked player of a demo is
+  `COALESCE(demos.tracked_steam_id, users.steam_id)`: a manual override if one was set, else the account's Steam ID. That expression lives in **one** place, the view `v_tracked_duels` (D4),
+  so editing the Steam ID in the account settings immediately re-targets every old demo (nothing is stored per demo, nothing needs re-parsing).
+  How the ID gets in (recommended, in this order):
+  1. **Registration field, optional**, and an **account settings page** `/account` where it can be added or changed. Accepts a SteamID64 (17 digits) or a
+     `https://steamcommunity.com/profiles/<id>` link. A vanity link (`/id/<name>`) cannot be resolved without a Steam Web API key, so it is rejected with a hint to use the
+     profile link that contains digits (a key and `STEAM_API_KEY` in `.env.example` would be a later upgrade). Make it **required** at registration only if you prefer
+     (one rule in `AuthService::register`); optional keeps the existing demo accounts and the tests valid.
+  2. No Steam ID yet (or it is not among the demo's players): the demo page and `/demos` show a banner "Add your Steam ID" linking to `/account`, and the demo page offers
+     the fallback "Which player are you?" form for that one demo (sets `demos.tracked_steam_id`).
+  3. **Optional upgrade (T22a):** "Link through Steam" (Steam OpenID 2.0) proves that the ID is yours. The typed ID is unverified, which is acceptable here: it only decides which
+     duels *you* see among demos *you* uploaded, so claiming someone else's ID gives no access to their data. Do not make the ID unique for that reason (squatting would lock the real owner out).
+- [x] **D3. Visibility: decided, field of view + range** (default if T3 finds no real spotted flag; a real flag found in T3 replaces it). First contact = first tick the killer was inside the
+  player's field of view and within range, without wall occlusion; `not_visible` then means "never in the field of view". Document the limit in the UI help text.
+- [x] **D4. Views: decided, two views.** Two layers, each readable at the demo. `v_tracked_duels`: the duels of the tracked player (D2), joined with demo, user and map. `v_death_hotspots`: on top of it,
+  one row per duel with grid cell, side, upload date, trainable and primary diagnosis. The repositories group it with `GROUP BY` and bound filters
+  (a pre-aggregated view cannot be filtered by issue or period afterwards). The duel list of one demo reads `v_tracked_duels` too, so the "who am I" rule has one home.
+- [x] **D5. "Period" filter column: confirmed by the owner.** `demos.played_at` is always NULL (a CS2 header has no date), so the filter uses `demos.uploaded_at`.
+  Say "uploaded in the last N days" in the label (`hotspots.period.*` keys) so it is honest.
+- [x] **D6. Radar: decided, a `<canvas>` drawn by a JS module** (`public/js/radar.js`), fed by `fetch` from the JSON API (`GET /api/duels/{id}`, `GET /api/hotspots?map=&days=&issue=&side=`) through `api.js`.
+  PHP converts world positions to fractions 0–1 with `RadarProjection` (T14), so the canvas size is free. The duel list and the spots table stay server-rendered HTML as the text alternative (WCAG).
+  The map image is needed in M4 (T8a bundles the six radar images; the M6 admin upload replaces them). Details in T21 (API) and T22 (canvas).
+- [x] **D7. Grid cell size: decided, 256 world units.** One constant in PHP (`HotspotGrid::CELL_SIZE`) and the same literal, with a SQL comment, in the view; T24 (pattern check) tells whether it needs changing.
+- [x] **D8. Mock leftovers on the demo page: decided.** Drop the game mode (`match.mode`, "Premier": the header does not carry it) and "parsed in N s". Show the **match duration** instead,
+  computed from ticks by the worker (`demos.duration_seconds`, T5, T9: `(last round_end tick − first round_start tick) / 64`, or the playback ticks if T3 finds them). Keep rounds and score (T9 stores them),
+  compute "repeats" from the pattern query (T17), keep the training-set button but disabled until M5. Remove the lang keys only the dropped fields used, in both languages.
+- [x] **D9. Thresholds: decided, columns on `diagnosis_types`** (`threshold NUMERIC NULL`, `unit`), seeded by a migration, changed only by a new migration (with the reason in a SQL comment).
+  Starting values are placeholders until T23: crosshair offset 8°, speed 100 u/s, reaction 400 ms, crossfire 2 enemies in 2 s. **Not adaptive in M4:** one global set tuned by hand.
+  Thresholds that follow the player's skill level need data from many players; the table keeps the door open (a later per-user override table or per-tier rows next to `threshold`
+  would not change the worker's or the views' shape). Recorded as an idea in `roadmap.md` → Optional.
+- **Done when:** the nine answers are in `architecture.md`.
+
+---
+
+## Phase 2: database  (skill: `db-change`; every migration is **[ASK]**)
+
+Each file is its own commit. `bin/migrate.php` applies new files on container start; no `docker compose down -v` is needed (that command deletes data: ask first anyway).
+Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempotent (`ON CONFLICT DO NOTHING`) and dev-only.
+
+### T5. `006_create_demo_players.sql` and tracked player columns
+- [ ] `demo_players(demo_id FK CASCADE "players belong to their demo", steam_id BIGINT, name VARCHAR(64), team_number SMALLINT, score_own SMALLINT, score_enemy SMALLINT, PRIMARY KEY (demo_id, steam_id))`.
+- [ ] `ALTER TABLE demos ADD tracked_steam_id BIGINT NULL` (manual override only, see D2), `rounds_played SMALLINT NULL` and `duration_seconds INTEGER NULL CHECK (duration_seconds >= 0)` (D8). Enforce "the override is a player of this demo" with a composite FK
+  `(id, tracked_steam_id) → demo_players(demo_id, steam_id)` if it is not awkward (needs a `UNIQUE (demo_id, steam_id)` target, which the primary key already is); otherwise in the repository, and record why.
+- [ ] `ALTER TABLE users ADD steam_id BIGINT NULL CHECK (steam_id IS NULL OR steam_id BETWEEN 76561197960265729 AND 76561202255233023)` (SteamID64 range; `BIGINT` holds it).
+  **No UNIQUE** (D2: unverified ID, squatting must not lock anyone out). Index not needed (the view joins on `users.id`).
+- **Done when:** the runner applies it on a fresh volume and on an existing one; `\d demo_players` and `\d users` show keys, the CHECK and comments.
+
+### T5a. `SteamId` value object  (PHPUnit, no database)
+- [ ] `App\Model\SteamId` (`final readonly`, holds the 17-digit string/int): `SteamId::fromInput(string): self` accepts a SteamID64 or a
+  `https://steamcommunity.com/profiles/<id>[/]` link (trim, optional `http`, `www`, trailing slash and query); everything else throws `InvalidSteamId` with a **code** (`not_numeric`, `out_of_range`, `vanity_url`, `not_a_steam_link`), never text.
+- [ ] Tests, valid and invalid: bare ID, profile link with and without slash, link with whitespace; letters, 16 digits, an ID just below and above the valid range, `/id/someone`, a link on another host (`evil.example/profiles/765…` must be rejected), empty string.
+- **Done when:** green; `php -l` clean.
+
+### T5b. Steam ID in registration and in account settings  (skills: `add-route`, `add-unit-test`; new routes are **[ASK]**)
+- [ ] `UserRepository`: `updateSteamId(int $userId, ?SteamId): void`; `User` gets `?string $steamId` (map it in `PdoUserRepository` and `InMemoryUserRepository`).
+- [ ] `AuthService::register()` takes an optional Steam field, validates it with `SteamId::fromInput` and returns the error code per field like the other fields (`register.error.steam_<code>`); empty = no Steam ID.
+  `AccountService::changeSteamId(int $userId, string $input)`: same validation, empty input clears it (so the user can remove it).
+- [ ] Routes (`public/index.php`, factory closure like the others): `GET /account` and `POST /account/steam`, both `Access::User`; success → 303 to `/account?saved=1` (notice from a whitelist, as `/demos?uploaded=1`),
+  validation error → 422 with the form and the typed value kept. Template `public/views/account.html.php` with the shared partials, the CSRF field partial, a `<label>`, a help text explaining where to find the profile link, and the current value.
+  A link to `/account` in the header partial (`$navItems` or the user menu), a field in `register.html.php`.
+- [ ] All texts as keys in `lang/pl.php` and `lang/en.php` (`account.*`, `register.steam*`, `register.error.steam_*`); `TranslatorTest` stays green.
+- [ ] Banner "Add your Steam ID" (a partial, shown on `/demos` and on the demo page when `steamId` is null), translated.
+- [ ] Tests (in-memory repository): register with a valid ID stores it; register with an invalid ID returns the error code and creates nothing; register without one still works; change, clear, and reject invalid.
+- **Done when (curl, with session cookie and token):** `GET /account` 200 (guest: 303 `/login`); valid POST 303 and the value shows on the page; `https://evil.example/profiles/76561198000000000` and a vanity link give 422; a POST without a CSRF token gives 403; the demo accounts in the seed get Steam IDs that match players in the seeded duels (T8).
+
+### T6. `007_create_diagnosis_types.sql`
+- [ ] `diagnosis_types(id, code UNIQUE CHECK (code IN (six codes)), severity SMALLINT, trainable BOOLEAN, threshold NUMERIC NULL, unit VARCHAR(8) NULL)`; seed the six codes from `product.md`
+  (`trainable`: crosshair_off, moving_shot, slow_reaction, crossfire = true; flashed, not_visible = false) and the placeholder thresholds (D9).
+- **Done when:** `SELECT code, threshold, unit FROM diagnosis_types` returns six rows.
+
+### T7. `008_create_duels.sql` and `009_create_duel_diagnoses.sql`
+- [ ] `duels`: `id`, `demo_id` (FK CASCADE "duels come from the demo"), `round_number`, `victim_steam_id`, `killer_steam_id`, `victim_side` (`'CT'|'T'` CHECK),
+  `first_contact_tick` (NULL when never visible), `death_tick`, victim position and view at contact (`contact_x/y/z`, `contact_pitch/yaw`), spawn position and view
+  (`spawn_x/y/z`, `spawn_pitch/yaw`, 48 ticks before contact), killer position (`killer_x/y/z`), death position (`death_x/y/z`), `victim_weapon`, `killer_weapon`,
+  raw measurements `crosshair_offset_deg`, `speed_at_shot`, `time_to_damage_ms` (NULL = never hit), `flashed`, `enemies_involved`, `trainable`.
+  `DOUBLE PRECISION` for coordinates like `maps`; `UNIQUE (demo_id, victim_steam_id, death_tick)` (idempotent re-runs); index on `(demo_id)`; CHECKs on ranges.
+- [ ] `duel_diagnoses(duel_id FK CASCADE, diagnosis_type_id FK RESTRICT "a type in use cannot be deleted", measured_value NUMERIC, PRIMARY KEY (duel_id, diagnosis_type_id))`.
+- [ ] Teamkills and world deaths are not duels: the worker skips them, a CHECK `victim_steam_id <> killer_steam_id` backs it up.
+- **Done when:** invalid rows (bad side, duplicate death, negative scale of anything) are rejected by hand in `psql`.
+
+### T8. `010_create_view_v_tracked_duels.sql` and `011_create_view_v_death_hotspots.sql`
+- [ ] Draft (adapt to the real column names). The first view is the only place that knows who "me" is (D2):
+  ```sql
+  CREATE VIEW v_tracked_duels AS
+  SELECT d.*, dm.user_id, dm.map_id, dm.uploaded_at
+  FROM duels d
+  JOIN demos dm ON dm.id = d.demo_id
+  JOIN users u  ON u.id  = dm.user_id
+  WHERE dm.status = 'ready'
+    AND d.victim_steam_id = COALESCE(dm.tracked_steam_id, u.steam_id);   -- override first, then the account's Steam ID
+  ```
+  (An explicit column list instead of `d.*`: views freeze `*` at creation time.)
+  ```sql
+  CREATE VIEW v_death_hotspots AS
+  SELECT t.id AS duel_id, t.user_id, t.map_id, t.uploaded_at, t.victim_side AS side, t.trainable,
+         floor(t.death_x / 256)::int AS cell_x,   -- 256 = HotspotGrid::CELL_SIZE in PHP
+         floor(t.death_y / 256)::int AS cell_y,
+         t.death_x, t.death_y,
+         (SELECT c.code FROM duel_diagnoses x JOIN diagnosis_types c ON c.id = x.diagnosis_type_id
+           WHERE x.duel_id = t.id ORDER BY c.severity DESC, c.id LIMIT 1) AS primary_code
+  FROM v_tracked_duels t;
+  ```
+  The period filter uses `uploaded_at` (D5).
+- [ ] Extend `database/seeds/demo_accounts.sql` (or a second dev seed) with players, a tracked player and ~20 duels with diagnoses on two of the seed demos, so the pages have data without a real parse.
+- [ ] A migration `012_update_map_calibration.sql` with `UPDATE maps …` for de_ancient, de_anubis and de_dust2 after comparing to the game's overview files (open item from M1).
+- **Done when:** `SELECT user_id, map_id, cell_x, cell_y, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` returns plausible clusters; the view is something you can read aloud at the demo (criterion 25).
+
+### T8a. Bundle the six radar images  (D6; the migration is **[ASK]**)
+- [ ] The canvas radar (T22) needs a map image in M4, but the admin upload is M6 (criterion 34), so for now the images ship with the repo:
+  `public/images/radars/de_ancient.webp`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage`, `de_nuke` (WebP, **1024 × 1024**, the radar from the game's overview files, used for this coursework; say so in the README).
+- [ ] Migration `013_set_radar_images.sql`: `UPDATE maps SET radar_image_path = 'images/radars/<name>.webp' WHERE name = '<name>'` for the six maps (path relative to `public/`, no leading slash;
+  M6's admin upload may store its files elsewhere, so keep the column's meaning "relative to `public/`" in a `COMMENT`).
+- [ ] Check each image against its calibration (`pos_x`, `pos_y`, `scale`, formula in T14) with one known in-game position (for example a bombsite marker) before trusting it; fix a wrong value in `012`.
+- **Done when:** `SELECT name, radar_image_path FROM maps` shows six paths, each file is served by nginx (`curl -I /images/radars/de_mirage.webp` → 200), and a known spot lands where it should.
+
+---
+
+## Phase 3: the worker parses the whole demo  (Python, `worker/`, its own pytest suite, `AGENTS.md` → worker rules)
+
+Today `Worker._parse()` reads the header and `mark_ready()` sets `map_id`. M4 adds: events and ticks → duels → diagnoses → one transaction with `ready`.
+Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected` error codes) and add new protocols rather than growing `Worker`.
+
+### T9. Reader for events and ticks
+- [ ] `duellab_worker/duels.py` (or `events.py`): `DemoReader.read_duels(path) -> ParsedDemo` (players, scores, rounds, raw lost duels). Pure functions from parser output (DataFrames/dicts) to small frozen dataclasses,
+  so tests feed hand-made data, not `.dem` files. No SQL here.
+- [ ] Per lost duel compute: first contact tick (D3), view angles and position then, crosshair offset in degrees (angle between the view vector and the vector to the killer's head),
+  speed at each shot, time from contact to first damage, flashed at death, enemies that damaged the player in the last 2 s, spawn = contact − 48 ticks (`TICKS_PER_SECOND = 64`, one helper for tick↔ms).
+- [ ] Per demo also: rounds played, the final score of each player's team, and `duration_seconds` from ticks (D8; the same `TICKS_PER_SECOND` helper, never an inline 64).
+- [ ] Failures map to the existing codes: truncated or unreadable → `parse_error`; do not add a code unless needed (a new code needs a migration for the CHECK and `demos.status.failed.<code>` in both lang files).
+- [ ] pytest: valid and invalid case per computation (angle 0° and 90°, no shots, never visible, teamkill ignored, truncated data → `DemoRejected`).
+- **Done when:** `pytest` is green and one real demo prints a sensible list of duels from a throwaway call.
+
+### T10. Diagnosis rules  (D1)
+- [ ] `duellab_worker/diagnosis.py`: reads thresholds once from `diagnosis_types` (a `Thresholds` dataclass built by a small `ThresholdCatalog` like `MapCatalog`), one small function per rule, returns `[(code, measured_value)]`
+  plus `trainable = visible and not flashed` (glossary).
+- [ ] pytest: every code at the boundary (just below = no, at threshold = yes); flashed and not_visible are not trainable; several diagnoses at once; clean duel → none.
+- **Done when:** green; no number literal in the rules (only the loaded thresholds). *If D1 = PHP:* put this in `src/Service/DiagnosisService.php` with PHPUnit instead and add the trigger task to Phase 4.
+
+### T11. Persist in one transaction
+- [ ] `DuelStore.save(demo_id, ParsedDemo, diagnoses)` in `duellab_worker/`: inside one transaction delete the demo's previous duels and players (re-runs are idempotent), insert players, duels, diagnoses,
+  then the existing `mark_ready` conditional `UPDATE … WHERE status = 'processing'`; if it affects 0 rows, roll back everything.
+- [ ] Progress stages beyond 50 (for example 60 events read, 80 duels computed, 100 ready) and a matching update in the docs; the status page already polls them.
+- [ ] Tests with a fake connection/queue like `test_worker.py` does: success stores everything and marks ready; a `DemoRejected` stores nothing; a database error propagates without a verdict.
+- **Done when:** upload a real demo in the browser, watch it reach `ready`, and `SELECT count(*) FROM duels WHERE demo_id = …` matches the parsed count.
+
+### T12. Resources  **[ASK]**
+- [ ] Production `mem_limit` of the worker is 256 m and `stop_grace_period` is short (M3 sized them for the header only). Set them from the T3 numbers (reference: up to about 1.4 GiB, so `mem_limit: 2g`)
+  in `compose.production.yaml` and note the dev setting; cap the number of worker replicas at 1–2. Record the numbers in `architecture.md` → Worker → Resources.
+- **Done when:** the biggest demo you have parses in the production-like container without being OOM-killed.
+
+---
+
+## Phase 4: PHP model, repositories and services  (tests: skill `add-unit-test`)
+
+Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twins in `tests/Unit/Fixture/`. Explicit column lists, no `SELECT *`. Ownership is a condition in the SQL (`user_id = :user_id`), as in `PdoDemoRepository::findOwned`.
+
+### T13. Models and enums
+- [ ] `App\Model\DiagnosisCode` (backed enum, six cases, `isTrainable()`), `Duel`, `DuelDiagnosis` (code, measured value, threshold, unit), `DemoPlayer`; all `final readonly`.
+- [ ] Extend `Demo` with `trackedSteamId`, `roundsPlayed` (update `PdoDemoRepository::mapRow` and the in-memory fixture).
+- **Done when:** `php -l` clean; a unit test proves `DiagnosisCode::tryFrom('nope')` is null and each case maps to its trainable flag.
+
+### T14. `RadarProjection`  (pure, PHPUnit)
+- [ ] `App\Service\RadarProjection(float $posX, float $posY, float $scale)`; `project(worldX, worldY): array{x, y}` as fractions 0–1 of the image
+  (`x = (wx − pos_x) / scale / 1024`, `y = (pos_y − wy) / scale / 1024`), so the template needs no size and any image resolution works. Constructor rejects `scale <= 0`.
+- [ ] Tests with known points (origin → (0,0), a point 1024·scale away → (1,…)), a negative coordinate, invalid scale.
+- **Done when:** green; `grep pos_x src/` finds only this class and the map mapping.
+
+### T15. `DuelRepository` and `DuelService`
+- [ ] `findForDemo(userId, demoId): list<Duel>` (reads `v_tracked_duels`, so only the tracked player's duels; ordered by round and tick, diagnoses joined in one query, no N+1), `findOwned(userId, duelId): ?Duel`,
+  `playersForDemo(userId, demoId)`, `setTrackedPlayer(userId, demoId, steamId): bool` (the manual override for one demo; the player must belong to the demo; it does **not** touch `users.steam_id`).
+- [ ] `DuelService` wraps them (listing, the selected duel with fallback, the "pick your player" action) and `DemoService` gets real stats (`demosAnalysed`, `lostDuels`, `trainableDuels`, top issue, duels per match) replacing `DemoController::STATS` and `ISSUES`.
+- [ ] Tests against in-memory fakes: owner sees own duels; another user's demo or duel → null; a player that is not in the demo is rejected; no tracked player (no Steam ID, no override) → empty list, not an error;
+  an override wins over the account's Steam ID; a Steam ID that is not among the demo's players → empty list plus a flag the page uses for the fallback form.
+- **Done when:** green; `docker compose exec -T db psql` queries return the same numbers as the service on the seed.
+
+### T16. `HotspotRepository`, `HotspotFilter`, `HotspotService`
+- [ ] `HotspotFilter` (value object): `map`, `days` (7|30|90|null), `issue` (`DiagnosisCode|null`), `side` (`CT|T|null`), built by `HotspotFilter::fromQuery(Query, list<string> ownedMaps)`; invalid values fall back to the default
+  (current behaviour), a non-string value stays a 400 through `Query::string`.
+- [ ] `findSpots(userId, filter, limit)`: `SELECT cell_x, cell_y, count(*) AS deaths, mode() WITHIN GROUP (ORDER BY primary_code) AS main_issue, …
+  FROM v_death_hotspots WHERE user_id = :u AND map_id = … [AND uploaded_at >= now() - make_interval(days => :d)] [AND primary_code = :i] [AND side = :s] GROUP BY cell_x, cell_y ORDER BY deaths DESC LIMIT :n`;
+  optional WHERE parts come from a fixed list, never from user text. `findCauseShares(userId, filter)` for the meters; `countSpots` for "showing 4 of 12".
+- [ ] `HotspotService` turns cells into view data: cell centre → `RadarProjection` → x/y fractions; a spot label "Zone (cx, cy)" for now (named callouts need a table: later, M6 admin maps).
+- [ ] Tests: filter parsing (valid, invalid, default), service output from a fake repository, empty result.
+- **Done when:** on the seed, each filter changes the counts and another user's data never appears.
+
+### T17. Pattern query  (feeds "repeats N×" on the demo page, M5's "Train this spot" and the pattern check)
+- [ ] `PatternRepository::repeatsFor(userId, duelIds)`: for each duel, how many tracked lost duels share its (map, cell, primary diagnosis). One query.
+- **Done when:** the number next to a duel equals a hand-written `psql` count.
+
+---
+
+## Phase 5: pages  (skill: `add-route`; register services and controllers in `public/index.php`)
+
+### T18. `/demos/{id}` with real duels
+- [ ] Replace the mock block in `DemoController::renderDemo` with `DuelService`. Missing, foreign or non-`ready` demo stays 404.
+- [ ] Normal case: the account has a Steam ID that is among the demo's players, the duels simply appear, nobody picks anything.
+  No Steam ID on the account → the banner from T5b. Steam ID set but not in this demo (a friend's demo, an old account) → a short explanation and the fallback form "Which player are you?"
+  (`POST /demos/{id}/player`, CSRF field partial, `Access::User`, 303 back; malformed id → 400, a player not in this demo → 404, another user's demo → 404), which sets only the override for this demo.
+- [ ] The selected duel moves from `?round=` to `?duel=` (digits; non-numeric → 400; unknown id or one from another demo → 404). Tags show the diagnosis with its measured value **next to the threshold**
+  ("14° (limit 8°)"), built from `DuelDiagnosis` and the lang keys; non-trainable duels are listed but disabled with the reason (existing keys).
+- [ ] Remove the mock `match`, `verdict`, `metrics` constants per D8: the header line shows rounds, score and **match duration** (`demos.duration_seconds`, formatted with the ICU number/duration the translator already offers or a small helper),
+  no game mode and no "parsed in". Delete the lang keys only the dropped fields used, in both files; every new text is a key in both lang files.
+- **Done when (curl with a session cookie):** own demo 200; `/demos/abc` 404; someone else's 404; processing/failed 404; `?duel=abc` 400; `?duel=<foreign id>` 404; counts equal `SELECT count(*)`.
+
+### T19. `/demos` stats and outcome filter
+- [ ] Stats cards from `DemoService` (T15); `?outcome=` becomes real through `demo_players.score_own/score_enemy` of the tracked player; demos without a tracked player or score are neither win nor loss (as today).
+  The lost-duels column in the table comes from a count query, not a per-row query.
+- **Done when:** the cards equal the SQL; the filter still falls back to `all` on bad values.
+
+### T20. `/hotspots` with real data
+- [ ] `HotspotController::index` uses `HotspotService`; issue options are `DiagnosisCode` values (the mock keys `crosshair`, `moving`, `position` are replaced, `issue.*` keys updated in both lang files; decide whether `slow_reaction` and `crossfire` get options).
+  The map list is the user's maps (`DemoService::mapNamesFor`), not a constant.
+- [ ] Empty state for a filter with no duels. "Train" link per spot stays disabled until M5.
+- **Done when:** each filter changes the numbers; the page shows only the logged-in user's data; the caption that names `v_death_hotspots` is true.
+
+### T21. JSON API for the radar  (D6; skill `add-route`; new routes are **[ASK]**)
+- [ ] `src/controllers/Api/DuelController::show` → `GET /api/duels/{id}` and `Api/HotspotController::index` → `GET /api/hotspots?map=&days=&issue=&side=`, both `Access::User`,
+  factory closures in `public/index.php` like `DemoStatusController`, answers through `JsonResponse` (`{"data": …}`; errors `{"error": {"code", "status"}}`).
+- [ ] They reuse `DuelService` (T15) and `HotspotService`/`HotspotFilter` (T16), so the HTML page and the API run **one** query. Payloads carry fractions 0–1 from `RadarProjection` (T14), never raw world units,
+  plus the data the canvas draws: duel → you (x, y, yaw), killer (x, y), other deaths in the round; hotspots → spots (x, y, deaths, main issue), map image path and name.
+- [ ] Status rules: guest 401; someone else's or missing duel 404; `/api/duels/abc` 404 (router, digits only); a non-string query parameter 400; an unknown filter value falls back to the default as on the page.
+- [ ] Tests (fakes): payload shape, ownership, filter fallback; `ApiPath` already routes `/api/*` errors to JSON.
+- **Done when (curl with a session cookie):** own duel 200 with `{"data": …}`; foreign 404; guest 401; `?map[]=x` 400; the numbers equal the HTML page's.
+
+### T22. Radar canvas  (D6)
+- [ ] `public/js/radar.js` (ES module, loaded by the footer partial on the two pages; all network calls through `api.js`): fetches the payload from T21, loads the map image (`maps.radar_image_path` from T8a; a plain grid when it is NULL),
+  draws on a `<canvas>`: you, the killer, the line of sight, the aim line from your yaw, other deaths (demo page) and circles with area ∝ deaths (Hotspots page).
+- [ ] Rendering rules: scale the backing store by `devicePixelRatio`; redraw on resize (360/768/1440 px, no horizontal scrolling); read colours from the CSS custom properties with `getComputedStyle` and redraw when `data-theme` changes
+  (new colour tokens in **both** theme blocks of `variables.css`); `public/css/radar.css` linked before `states.css`.
+- [ ] Accessibility: `<canvas role="img" aria-label="…">` with fallback content; the **duel list and the spots table stay server-rendered** and are the text alternative; selecting a duel is a normal link/button, so keyboard use never needs the canvas.
+- [ ] Behaviour: clicking a duel (or a spot row) refetches and redraws without a page load; loading and error states shown in a `role="status"` element as in `demo-status.js`; texts come from `$t` through `data-*` attributes and are inserted with `textContent`; 401/403 reads as "session expired".
+  Without JS the page still works with the list and table.
+- **Done when:** a known death lands on the right place compared with the in-game overview; dark and light theme both readable; a foreign or deleted duel shows the error state, not a blank canvas; keyboard order sane.
+
+### T22a. (optional, after T18–T22) Link the Steam ID through Steam OpenID 2.0
+- [ ] Proves the ID is the user's (the roadmap lists it as a later extra and keeps the password login, which carries the login criteria). No new dependency: the flow is two HTTP calls.
+  1. `GET /account/steam/link` (`Access::User`) redirects to `https://steamcommunity.com/openid/login` with `openid.mode=checkid_setup`, `openid.ns`, `openid.identity` and `openid.claimed_id` set to
+     `http://specs.openid.net/auth/2.0/identifier_select`, `openid.return_to` and `openid.realm` built from the app's own base URL (a new `APP_URL` variable in `.env.example`; **[ASK]**).
+  2. Steam redirects to `GET /account/steam/callback` with `openid.*`. The service sends the same parameters back to Steam with `openid.mode=check_authentication` and accepts only the answer `is_valid:true`;
+     it also checks that `openid.return_to` is our own callback and that `openid.claimed_id` matches `^https://steamcommunity\.com/openid/id/(\d{17})$`. Then it stores the ID (marked verified, e.g. `users.steam_id_verified BOOLEAN`, a migration **[ASK]**).
+  3. The HTTP call sits behind an `OpenIdVerifier` interface (a fake in tests: valid answer, `is_valid:false`, wrong `return_to`, claimed id on another host, missing parameters). Use the `state`-like protection of the existing session (store a one-time nonce, compare it in the callback).
+- **Done when:** the unit tests above are green and a real round trip on `localhost` links the account; a manual edit of a verified ID clears the verified flag.
+
+---
+
+## Phase 6: quality gate (this is what gets graded)
+
+### T23. Tune the thresholds against reality
+- [ ] Replay 5–10 duels in the game, write the real numbers and the diagnosis you would give, compare with the app, adjust with a **new migration** `UPDATE diagnosis_types …`
+  (commit message: `fix(diagnosis): lower crosshair threshold to 6 deg, tuned against 8 hand-checked duels`) and a test at the new boundary. Keep the table in `cs2-duel-scenarios`.
+
+### T24. Pattern check on 10 own demos (roadmap exit criterion)
+- [ ] Upload 10 own demos. Query: share of tracked lost duels that fall into (map, cell, diagnosis) groups with 3 or more members. If below one third, change the pattern definition
+  (bigger cells or no diagnosis) **before M5**. Record the numbers and the decision in `docs/` (e.g. `docs/pattern-check.md`).
+
+### T25. Security check  (skill: `security-check`, restore it now)
+- [ ] Every read filters by `user_id` or ownership; another user's demo, duel and player ids give 404 (try by hand with the second demo account).
+- [ ] All SQL prepared; filter and sort values from whitelists; SVG and `data-*` attributes are numbers cast in the template; every dynamic string through `$e()`.
+- [ ] The new POSTs (`/account/steam`, `/demos/{id}/player`) have CSRF and an access level; the Steam input is validated server-side (`SteamId`) and printed only through `$e()`; add Security Bingo evidence rows.
+- [ ] A user can never read another user's duels through someone else's Steam ID: ownership comes from `demos.user_id`, the Steam ID only picks the player inside the user's own demos. Try it with the two demo accounts set to the same ID.
+
+### T26. Tests, docs, finish
+- [ ] `php -l` on every changed PHP file, `phpunit` green, `pytest` green. Coverage includes: radar projection, hotspot filter, services with fakes, worker computations and diagnosis rules (valid and invalid each).
+- [ ] No duplicated query or HTML fragment; no `var_dump`/`die`; methods ≤ 20 lines.
+- [ ] Update `README.md` (routes, schema/ERD for the new tables, how to run both test suites, screenshots of the two real pages), `docs/architecture.md` (mark planned items done, remove answered questions),
+  `docs/roadmap.md` (move M4 to Done, move the open items), and AGENTS.md "Current state" (same commit as the code, per its own rule).
+- [ ] Re-check at 360/768/1440 px, dark and light theme, keyboard only. Last agent message: `git diff --stat`, what was verified, what to check by hand.
+
+---
+
+## Order and sizing
+
+| Week | Tasks | Result |
+|------|-------|--------|
+| 5 | T0, T2–T8a incl. T5a–T5b | synced repo, spike done, decisions copied to `architecture.md`, schema + views + seed + radar images, Steam ID on the account |
+| 6 | T9–T12, T13–T14 | the worker stores real duels with diagnoses; models and radar math tested |
+| 7 | T15–T22, T23–T26 (T22a if time) | real data on both pages, JSON API, canvas radar, tuning, pattern check, security, docs |
+
+If time runs short, cut in this order: T22a, the `crossfire` rule, named spot callouts, then the radar canvas (T22; T21's API can stay for later): keep the duel list and the Hotspots table, as the roadmap says.
+Never cut T25 or the ownership checks.
+
+## Open risks to watch
+
+- Visibility data may not exist (T3): D3 fallback makes `not_visible` weaker; say so in the UI.
+- Full parsing is heavy (memory, time): the 3-demos-per-user queue limit and a single worker keep it bounded; a demo killed mid-parse stays `processing` until the M6 requeue job.
+- Thresholds are guesses until T23; do not present diagnoses as facts before that. They are one global set, not adjusted to the player's skill (D9).
+- The bundled radar images come from the game's files (T8a): fine for coursework, mention it in the README; a wrong calibration shows as points in the wrong place, so check every map once.
+- The canvas is the one part that is not usable without JS or by screen reader alone: keep the list and the table complete, because they are the accessible version.
+- Hotspots need many demos: the pattern check (T24) is the first honest test of the product idea.

@@ -66,6 +66,16 @@ The first step is the deploy (a server, DNS, HTTPS, then the update with uploads
 M3 ran a week over its plan, so M4 takes a third week and every later milestone moves one week; the buffer shrinks from two weeks to one.
 If time runs short, see the cut list below.
 
+## Pending decisions
+
+Hosting for the deployment (`criteria.md` item 36 points here):
+
+- For now the app runs locally in Docker Compose. No paid VPS.
+- Later the server moves to the owner's own Raspberry Pi (ARM, so the worker needs an arm64 image), bought when prices drop. Rough cost of a Pi 5 8 GB server: 900–1 400 zł (RAM prices rose four times in 2026).
+- Item 36 needs a public address that works outside the owner's computer. Options until the Pi exists: a tunnel from the local machine (Cloudflare Tunnel or Tailscale Funnel), which works only while the machine is on.
+- Open: ask the course instructor whether hosting on the owner's own hardware (laptop or Pi) satisfies item 36. Fallback if not: a small VPS (Hetzner, about €5–6 a month, or student credits).
+- Open: check which language the worker is written in and whether it has arm64 images. (Answer: Python 3.13 with `demoparser2`; check that the runtime image builds for arm64.)
+
 ## If time runs short, cut in this order
 
 1. Writing straight into the game folder (keep the plain download).

@@ -36,7 +36,8 @@ How to use this file:
   No server, DNS or public URL. The production files stay as an optional extra. Recorded in `roadmap.md` → Decisions, `criteria.md` item 36, AGENTS.md and README.
 
 ### T2. Restore the playbooks M4 needs
-- [ ] Follow `CLAUDE.local.md` → "Draft playbooks": restore `db-change` and `cs2-duel-scenarios` now, `security-check` at T25.
+- [x] Done 2026-12-02: `db-change` (`aa3e54c`) and `cs2-duel-scenarios` restored, rewritten to the code and D1–D9, listed in AGENTS.md and CLAUDE.md.
+- [x] Follow `CLAUDE.local.md` → "Draft playbooks": restore `db-change` and `cs2-duel-scenarios` now, `security-check` at T25.
   Update each to the real code (migrations are in `database/migrations/`, not `docker/db/` or `database/init/`; models, not `Domain/`; Python worker), keep the
   description identical in `.agents/skills/` and `.claude/skills/`, add a row to the AGENTS.md Skills table and the CLAUDE.md bullet. One commit per skill.
 - **Done when:** both skills load and the tables list them.

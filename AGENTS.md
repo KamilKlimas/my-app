@@ -315,6 +315,7 @@ A new playbook is added in the change that builds the area it covers.
 | `add-route` | adding or changing a page, form endpoint or controller action |
 | `add-unit-test` | writing, extending or fixing PHPUnit unit tests              |
 | `db-change` | a new or changed table, column, constraint, index, view or seed data |
+| `cs2-duel-scenarios` | parser output, duel detection, diagnosis rules, hotspots, radar or `.cfg` export |
 
 ## Working rules for agents
 

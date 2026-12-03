@@ -57,6 +57,7 @@ Graded university course project (Politechnika Krakowska), built lab by lab:
   notices and deprecations). `tests/Unit/RoutingTest.php` covers the router (static, `{id}`, method, query string,
   route order, invalid controller, controller factories, the access check before the controller) through the fixtures `SpyController` and `InjectedController` in `tests/Unit/Fixture/`; `tests/Unit/Http/QueryTest.php`
   covers reading query parameters; `SessionTest.php` covers session access on a plain array and parsing `SESSION_SECURE`; `AccessGuardTest.php` covers every access level for a guest, a USER and an ADMIN; `CurrentUserTest.php` covers reading the user from the session id; `CsrfTest.php` covers the token and the POST check; `HttpExceptionTest.php` and `RedirectTest.php` cover status codes and local-only redirect targets; `ApiPathTest.php`, `JsonResponseTest.php`, `RequestSizeGuardTest.php` and `UploadedFileTest.php` cover the JSON API and the upload input;
+  `tests/Unit/Model/SteamIdTest.php` covers accepted Steam IDs and profile links and every rejection code (`not_numeric`, `out_of_range`, `vanity_url`, `not_a_steam_link`, also foreign hosts that contain `steamcommunity.com`; not used by any form yet, T5b);
   `tests/Unit/Database/DatabaseConfigTest.php` covers reading the `DB_*` variables and the DSN;
   `MigrationPlanTest.php` the choice of pending migration files, `tests/Unit/EnvironmentTest.php` `APP_ENV`;
   `tests/Unit/Service/AuthServiceTest.php` covers login checks and registration rules, `AccountServiceTest.php` the stored language, against the in-memory double `Fixture/InMemoryUserRepository.php`; `DemoServiceTest.php` covers listing, the map filter, the owner check, map names and the status payload against `Fixture/InMemoryDemoRepository.php`; `DemoUploadServiceTest.php` covers every upload rule against `Fixture/FakeDemoStorage.php` and the small `.dem` fixtures.
@@ -192,7 +193,8 @@ src/Http/                     App\Http\Query (typed $_GET access), Session (star
                               RequestSizeGuard (413 before the CSRF check)
 src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed,
                               MigrationPlan (pure choice of pending files), MigrationRunner; App\Environment (APP_ENV: dev|prod)
-src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum); no SQL
+src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum),
+                              SteamId (SteamID64 or profile link → 17 digits; InvalidSteamId carries an error code); no SQL
 src/Repository/               App\Repository\*: UserRepository, DemoRepository (interfaces), PdoUserRepository, PdoDemoRepository; the only place with SQL
 src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos), DemoUploadService (upload rules), UploadResult (demo id or error code), DemoStorage (interface) and LocalDemoStorage (files under `storage/`); depend on repository interfaces
 docker/                       Dockerfiles, nginx/ (nginx.conf, image with a dev and a prod target), php/ (Dockerfile, entrypoint, duellab.ini),

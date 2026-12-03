@@ -117,9 +117,11 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when:** the runner applies it on a fresh volume and on an existing one; `\d demo_players` and `\d users` show keys, the CHECK and comments.
 
 ### T5a. `SteamId` value object  (PHPUnit, no database)
-- [ ] `App\Model\SteamId` (`final readonly`, holds the 17-digit string/int): `SteamId::fromInput(string): self` accepts a SteamID64 or a
+- [x] Done 2026-12-03: `SteamId` holds the 17-digit string (`$value`), `MIN`/`MAX` match the CHECK of migration 006; empty input → `not_numeric` (T5b treats empty as "no Steam ID" before calling it).
+  33 tests (12 accepted, 20 rejected incl. a subdomain, user info and a host with a steam suffix), full suite 285 green.
+- [x] `App\Model\SteamId` (`final readonly`, holds the 17-digit string/int): `SteamId::fromInput(string): self` accepts a SteamID64 or a
   `https://steamcommunity.com/profiles/<id>[/]` link (trim, optional `http`, `www`, trailing slash and query); everything else throws `InvalidSteamId` with a **code** (`not_numeric`, `out_of_range`, `vanity_url`, `not_a_steam_link`), never text.
-- [ ] Tests, valid and invalid: bare ID, profile link with and without slash, link with whitespace; letters, 16 digits, an ID just below and above the valid range, `/id/someone`, a link on another host (`evil.example/profiles/765…` must be rejected), empty string.
+- [x] Tests, valid and invalid: bare ID, profile link with and without slash, link with whitespace; letters, 16 digits, an ID just below and above the valid range, `/id/someone`, a link on another host (`evil.example/profiles/765…` must be rejected), empty string.
 - **Done when:** green; `php -l` clean.
 
 ### T5b. Steam ID in registration and in account settings  (skills: `add-route`, `add-unit-test`; new routes are **[ASK]**)

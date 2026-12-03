@@ -61,9 +61,14 @@ Rules run in the worker (`worker/duellab_worker/diagnosis.py`), one small functi
 | `slow_reaction` | time to damage ≥ threshold                      | 400 ms                | yes |
 | `flashed`       | blind at the moment of death                    | —                     | no: a utility problem, explained in the UI |
 | `not_visible`   | the killer was never visible before the death   | —                     | no: positioning, shown on the map only |
-| `crossfire`     | ≥ threshold enemies damaged the player in 2 s   | 2 enemies             | yes, as a two-bot scenario (optional) |
+| `crossfire`     | ≥ threshold enemies the player could see hit them with gunfire within 1 s | 2 enemies | no: positioning (two angles at once), shown on the map |
 
 A duel is **trainable** if the killer was visible before the death and the player was not flashed.
+A `crossfire` diagnosis does not change that flag; the diagnosis itself is just never a training goal.
+
+- `crossfire` counts an enemy only if the hit was gunfire (`player_hurt` weapon not a grenade or `inferno`) and the enemy was in the player's sight then (`approximate_spotted_by`, D3), so smoke spam is excluded.
+  The 1 s window is a named constant in `diagnosis.py` (`CROSSFIRE_WINDOW_MS`), not a threshold. Before trusting it, check on one smoke kill that a smoke clears the spotted flag.
+- Severity (primary diagnosis, highest wins): `not_visible` 6, `flashed` 5, `crossfire` 4, `crosshair_off` 3, `slow_reaction` 2, `moving_shot` 1.
 
 - Thresholds live in the database (`diagnosis_types.threshold`, `unit`), read once by the worker, and the PHP pages read the same rows. No threshold literal in the rules.
 - The values above are placeholders until T23. They are one global set, not adjusted to the player's skill: do not present diagnoses as facts before T23.

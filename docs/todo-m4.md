@@ -94,7 +94,7 @@ All nine were decided with the owner on 2026-12-02. This task is only copying th
   computed from ticks by the worker (`demos.duration_seconds`, T5, T9: `(last round_end tick − first round_start tick) / 64`, or the playback ticks if T3 finds them). Keep rounds and score (T9 stores them),
   compute "repeats" from the pattern query (T17), keep the training-set button but disabled until M5. Remove the lang keys only the dropped fields used, in both languages.
 - [x] **D9. Thresholds: decided, columns on `diagnosis_types`** (`threshold NUMERIC NULL`, `unit`), seeded by a migration, changed only by a new migration (with the reason in a SQL comment).
-  Starting values are placeholders until T23: crosshair offset 8°, speed 100 u/s, reaction 400 ms, crossfire 2 enemies in 2 s. **Not adaptive in M4:** one global set tuned by hand.
+  Starting values are placeholders until T23: crosshair offset 8°, speed 100 u/s, reaction 400 ms, crossfire 2 enemies in 1 s (changed 2026-12-04: visible enemies and gunfire only, not trainable; `architecture.md` D9). **Not adaptive in M4:** one global set tuned by hand.
   Thresholds that follow the player's skill level need data from many players; the table keeps the door open (a later per-user override table or per-tier rows next to `threshold`
   would not change the worker's or the views' shape). Recorded as an idea in `roadmap.md` → Optional.
 - **Done when:** the nine answers are in `architecture.md`.
@@ -140,7 +140,7 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 
 ### T6. `007_create_diagnosis_types.sql`
 - [ ] `diagnosis_types(id, code UNIQUE CHECK (code IN (six codes)), severity SMALLINT, trainable BOOLEAN, threshold NUMERIC NULL, unit VARCHAR(8) NULL)`; seed the six codes from `product.md`
-  (`trainable`: crosshair_off, moving_shot, slow_reaction, crossfire = true; flashed, not_visible = false) and the placeholder thresholds (D9).
+  (`trainable`: crosshair_off, moving_shot, slow_reaction = true; flashed, not_visible, crossfire = false), the severities and the placeholder thresholds (D9).
 - **Done when:** `SELECT code, threshold, unit FROM diagnosis_types` returns six rows.
 
 ### T7. `008_create_duels.sql` and `009_create_duel_diagnoses.sql`
@@ -208,7 +208,8 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 ### T10. Diagnosis rules  (D1)
 - [ ] `duellab_worker/diagnosis.py`: reads thresholds once from `diagnosis_types` (a `Thresholds` dataclass built by a small `ThresholdCatalog` like `MapCatalog`), one small function per rule, returns `[(code, measured_value)]`
   plus `trainable = visible and not flashed` (glossary).
-- [ ] pytest: every code at the boundary (just below = no, at threshold = yes); flashed and not_visible are not trainable; several diagnoses at once; clean duel → none.
+- [ ] pytest: every code at the boundary (just below = no, at threshold = yes); flashed and not_visible are not trainable; several diagnoses at once; clean duel → none;
+  crossfire ignores a hit by an enemy the player could not see, a grenade or fire hit, and a hit outside the 1 s window.
 - **Done when:** green; no number literal in the rules (only the loaded thresholds). *If D1 = PHP:* put this in `src/Service/DiagnosisService.php` with PHPUnit instead and add the trigger task to Phase 4.
 
 ### T11. Persist in one transaction

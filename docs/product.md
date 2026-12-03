@@ -43,6 +43,9 @@ into practice scenarios they can replay in the game.
 | `slow_reaction` | long time from first contact to first damage    | yes |
 | `flashed`       | the player was blind at the moment of death     | no (utility problem) |
 | `not_visible`   | the killer was never visible before the death   | no (positioning, shown on the map only) |
-| `crossfire`     | two or more enemies damaged the player          | optional, two-bot scenario |
+| `crossfire`     | two or more enemies the player could see hit them with gunfire within a second | no (positioning: peeking two angles at once, shown on the map) |
 
-Thresholds are not decided yet. They will be tuned against duels checked by hand in the in-game replay.
+`crossfire` counts only enemies that were visible to the player when they hit (so spam through a smoke does not count) and only gunfire (not grenades or fire).
+Being caught by two enemies is a decision about where to peek, not an aim mistake, so it has no practice scenario; on the Hotspots page it marks spots where this happens again and again.
+
+Thresholds are placeholders until they are tuned against duels checked by hand in the in-game replay.

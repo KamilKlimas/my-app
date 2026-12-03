@@ -417,7 +417,12 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
 - **D8. Demo page facts.** The game mode and "parsed in N s" are dropped (the header carries neither). The page shows rounds, score and the match duration, which the worker computes as
   `(last round_end tick − round_announce_match_start tick) / 64` (Parser facts, 4: the header has no playback ticks and there is no `round_start` event). "Repeats N×" comes from the pattern query; the training-set button stays disabled until M5.
 - **D9. Thresholds are columns on `diagnosis_types`** (`threshold NUMERIC NULL`, `unit`), seeded by a migration and changed only by a new migration with the reason in a SQL comment.
-  Starting values are placeholders until they are tuned against hand-checked duels (T23): crosshair offset 8°, speed 100 u/s, reaction 400 ms, crossfire 2 enemies in 2 s.
+  Starting values are placeholders until they are tuned against hand-checked duels (T23): crosshair offset 8°, speed 100 u/s, reaction 400 ms, crossfire 2 enemies in 1 s.
+  Severity picks the primary diagnosis when several apply (highest wins): `not_visible` 6, `flashed` 5, `crossfire` 4, `crosshair_off` 3, `slow_reaction` 2, `moving_shot` 1;
+  a cause that explains the loss better outranks an aim mistake.
+  **`crossfire` (changed by the owner on 2026-12-04):** counts only enemies who hit the player with gunfire (no grenades or fire) while the player had them in sight (`approximate_spotted_by`, D3),
+  so a T-side peek into two defenders still counts but spam through a smoke does not; the 1 s window is part of the rule, a named constant in `diagnosis.py`. It is **not trainable**
+  (a decision about where to peek, not aim), so it shows on the duel list and the Hotspots page but has no scenario. Open until T9: whether a smoke really clears `approximate_spotted_by`; check one smoke kill.
   One global set, not adapted to the player's skill: that needs data from many players; a per-user or per-tier table later would not change the worker's or the views' shape (idea in `roadmap.md` → Optional).
 
 ## Scheduled jobs *(planned)*

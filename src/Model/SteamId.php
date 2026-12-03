@@ -33,6 +33,12 @@ final readonly class SteamId
         return self::fromDigits($input);
     }
 
+    // Empty means "no Steam ID": the field is optional at registration and clearing it removes the ID.
+    public static function fromOptionalInput(string $input): ?self
+    {
+        return trim($input) === '' ? null : self::fromInput($input);
+    }
+
     private static function fromLink(string $kind, string $segment): self
     {
         // /id/<name> is a vanity name; turning it into a number needs the Steam Web API (D2).

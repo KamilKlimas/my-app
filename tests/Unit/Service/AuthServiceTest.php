@@ -77,12 +77,12 @@ final class AuthServiceTest extends TestCase
 
     public function testValidRegistrationReturnsNoErrors(): void
     {
-        $this->assertSame([], $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', Locale::En));
+        $this->assertSame([], $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '', Locale::En));
     }
 
     public function testValidRegistrationStoresUserRoleAndVerifiableHash(): void
     {
-        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', Locale::En);
+        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '', Locale::En);
         $stored = $this->repository->findByEmail('new@example.com');
 
         $this->assertSame(Role::User, $stored?->role);
@@ -98,14 +98,14 @@ final class AuthServiceTest extends TestCase
     #[DataProvider('locales')]
     public function testRegistrationStoresLocaleOfTheForm(Locale $locale): void
     {
-        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', $locale);
+        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '', $locale);
 
         $this->assertSame($locale, $this->repository->findByEmail('new@example.com')?->locale);
     }
 
     public function testRegisteredAccountCanAuthenticate(): void
     {
-        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', Locale::En);
+        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '', Locale::En);
 
         $this->assertSame('NewPlayer', $this->authService->authenticate('new@example.com', 'secret-pass')?->name);
     }
@@ -125,7 +125,7 @@ final class AuthServiceTest extends TestCase
     #[DataProvider('acceptedBoundaryRegistrations')]
     public function testBoundaryRegistrationIsAccepted(string $email, string $name, string $password, string $confirmation): void
     {
-        $this->assertSame([], $this->authService->register($email, $name, $password, $confirmation, Locale::En));
+        $this->assertSame([], $this->authService->register($email, $name, $password, $confirmation, '', Locale::En));
     }
 
     /** @return array<string, array{string, string, string, string, array<string, string>}> */
@@ -156,18 +156,56 @@ final class AuthServiceTest extends TestCase
         string $confirmation,
         array $expectedErrors,
     ): void {
-        $this->assertSame($expectedErrors, $this->authService->register($email, $name, $password, $confirmation, Locale::En));
+        $this->assertSame($expectedErrors, $this->authService->register($email, $name, $password, $confirmation, '', Locale::En));
         $this->assertSame(1, $this->repository->count());
+    }
+
+    public function testRegistrationWithSteamIdStoresItOnTheAccount(): void
+    {
+        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '76561198000000001', Locale::En);
+
+        $this->assertSame('76561198000000001', $this->repository->findByEmail('new@example.com')?->steamId);
+    }
+
+    public function testRegistrationWithProfileLinkStoresTheSeventeenDigits(): void
+    {
+        $link = 'https://steamcommunity.com/profiles/76561198000000001/';
+        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', $link, Locale::En);
+
+        $this->assertSame('76561198000000001', $this->repository->findByEmail('new@example.com')?->steamId);
+    }
+
+    public function testRegistrationWithEmptySteamFieldStoresNoSteamId(): void
+    {
+        $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '   ', Locale::En);
+
+        $this->assertNull($this->repository->findByEmail('new@example.com')?->steamId);
+    }
+
+    public function testRegistrationWithVanityLinkReturnsSteamErrorAndStoresNothing(): void
+    {
+        $vanity = 'https://steamcommunity.com/id/someone';
+        $errors = $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', $vanity, Locale::En);
+
+        $this->assertSame(['steam_id' => 'steam_vanity_url'], $errors);
+        $this->assertSame(1, $this->repository->count());
+    }
+
+    public function testInvalidSteamIdIsReportedNextToOtherFieldErrors(): void
+    {
+        $errors = $this->authService->register('not-an-email', 'NewPlayer', 'secret-pass', 'secret-pass', 'abc', Locale::En);
+
+        $this->assertSame(['email' => 'email_invalid', 'steam_id' => 'steam_not_numeric'], $errors);
     }
 
     public function testRegistrationWithTakenEmailInOtherCaseLooksLikeSuccess(): void
     {
-        $this->assertSame([], $this->authService->register('PLAYER@example.com', 'Intruder', 'secret-pass', 'secret-pass', Locale::En));
+        $this->assertSame([], $this->authService->register('PLAYER@example.com', 'Intruder', 'secret-pass', 'secret-pass', '', Locale::En));
     }
 
     public function testRegistrationWithTakenEmailKeepsExistingAccount(): void
     {
-        $this->authService->register('PLAYER@example.com', 'Intruder', 'secret-pass', 'secret-pass', Locale::En);
+        $this->authService->register('PLAYER@example.com', 'Intruder', 'secret-pass', 'secret-pass', '', Locale::En);
 
         $this->assertSame($this->user, $this->repository->findByEmail('player@example.com'));
         $this->assertSame(1, $this->repository->count());

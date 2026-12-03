@@ -68,6 +68,28 @@ final class SteamIdTest extends TestCase
         $this->assertSame('76561198000000001', $steamId->value);
     }
 
+    public function testOptionalInputThatIsEmptyGivesNoSteamId(): void
+    {
+        $this->assertNull(SteamId::fromOptionalInput(''));
+    }
+
+    public function testOptionalInputOfOnlyWhitespaceGivesNoSteamId(): void
+    {
+        $this->assertNull(SteamId::fromOptionalInput(" 	 "));
+    }
+
+    public function testOptionalInputWithIdGivesTheId(): void
+    {
+        $this->assertSame('76561198000000001', SteamId::fromOptionalInput(' 76561198000000001 ')?->value);
+    }
+
+    public function testOptionalInputThatIsInvalidStillThrows(): void
+    {
+        $this->expectException(InvalidSteamId::class);
+
+        SteamId::fromOptionalInput('https://steamcommunity.com/id/someone');
+    }
+
     #[DataProvider('rejectedInputs')]
     public function testRejectedInputThrowsItsErrorCode(string $input, string $expectedCode): void
     {

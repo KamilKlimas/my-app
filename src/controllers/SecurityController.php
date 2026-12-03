@@ -38,7 +38,7 @@ final class SecurityController extends AppController
 
     public function register(): void
     {
-        $this->renderRegistrationForm('', '', []);
+        $this->renderRegistrationForm('', '', '', []);
     }
 
     public function createAccount(): void
@@ -46,17 +46,19 @@ final class SecurityController extends AppController
         $form = new Query($_POST);
         $email = trim($form->string('email', ''));
         $name = trim($form->string('name', ''));
+        $steamId = trim($form->string('steam_id', ''));
         $errors = $this->authService->register(
             $email,
             $name,
             $form->string('password', ''),
             $form->string('password_confirmation', ''),
+            $steamId,
             $this->locale,
         );
 
         if ($errors !== []) {
             http_response_code(422);
-            $this->renderRegistrationForm($email, $name, $errors);
+            $this->renderRegistrationForm($email, $name, $steamId, $errors);
 
             return;
         }
@@ -103,12 +105,13 @@ final class SecurityController extends AppController
     }
 
     /** @param array<string, string> $errorCodes */
-    private function renderRegistrationForm(string $email, string $name, array $errorCodes): void
+    private function renderRegistrationForm(string $email, string $name, string $steamId, array $errorCodes): void
     {
         $this->view->render('register', [
             'pageTitle' => 'register.title',
             'email' => $email,
             'name' => $name,
+            'steamId' => $steamId,
             'errors' => $errorCodes,
         ]);
     }

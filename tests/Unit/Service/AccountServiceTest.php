@@ -45,4 +45,48 @@ final class AccountServiceTest extends TestCase
         $this->assertSame(Locale::Pl, $this->repository->findById(1)?->locale);
         $this->assertSame(Locale::Pl, $this->repository->findById(2)?->locale);
     }
+
+    public function testChangeSteamIdStoresTheIdAndReportsNoError(): void
+    {
+        $this->assertNull($this->accountService->changeSteamId(1, '76561198000000001'));
+        $this->assertSame('76561198000000001', $this->repository->findById(1)?->steamId);
+    }
+
+    public function testChangeSteamIdFromProfileLinkStoresTheSeventeenDigits(): void
+    {
+        $this->accountService->changeSteamId(1, 'https://steamcommunity.com/profiles/76561198000000001');
+
+        $this->assertSame('76561198000000001', $this->repository->findById(1)?->steamId);
+    }
+
+    public function testChangeSteamIdWithEmptyInputClearsTheId(): void
+    {
+        $this->accountService->changeSteamId(1, '76561198000000001');
+
+        $this->assertNull($this->accountService->changeSteamId(1, ''));
+        $this->assertNull($this->repository->findById(1)?->steamId);
+    }
+
+    public function testChangeSteamIdWithInvalidInputReturnsCodeAndKeepsOldId(): void
+    {
+        $this->accountService->changeSteamId(1, '76561198000000001');
+
+        $this->assertSame('steam_out_of_range', $this->accountService->changeSteamId(1, '7656119800000000'));
+        $this->assertSame('76561198000000001', $this->repository->findById(1)?->steamId);
+    }
+
+    public function testChangeSteamIdLeavesOtherUsersUnchanged(): void
+    {
+        $this->accountService->changeSteamId(1, '76561198000000001');
+
+        $this->assertNull($this->repository->findById(2)?->steamId);
+    }
+
+    public function testChangeLocaleKeepsTheSteamId(): void
+    {
+        $this->accountService->changeSteamId(1, '76561198000000001');
+        $this->accountService->changeLocale(1, Locale::En);
+
+        $this->assertSame('76561198000000001', $this->repository->findById(1)?->steamId);
+    }
 }

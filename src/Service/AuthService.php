@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\I18n\Locale;
+use App\Model\InvalidSteamId;
 use App\Model\Role;
+use App\Model\SteamId;
 use App\Model\User;
 use App\Repository\DuplicateEmail;
 use App\Repository\UserRepository;
@@ -45,16 +47,20 @@ final class AuthService
         string $name,
         #[\SensitiveParameter] string $password,
         #[\SensitiveParameter] string $passwordConfirmation,
+        string $steamInput,
         Locale $locale,
     ): array {
-        $errors = $this->validateRegistration($email, $name, $password, $passwordConfirmation);
+        $errors = $this->validateRegistration($email, $name, $password, $passwordConfirmation, $steamInput);
 
         if ($errors !== []) {
             return $errors;
         }
 
         try {
-            $this->users->create($email, $name, password_hash($password, PASSWORD_DEFAULT), Role::User, $locale);
+            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            // Already validated above, so this cannot throw.
+            $steamId = SteamId::fromOptionalInput($steamInput);
+            $this->users->create($email, $name, $passwordHash, Role::User, $locale, $steamId);
         } catch (DuplicateEmail) {
             // Same result as success: the form must not reveal which e-mails have accounts.
         }
@@ -63,8 +69,13 @@ final class AuthService
     }
 
     /** @return array<string, string> */
-    private function validateRegistration(string $email, string $name, string $password, string $confirmation): array
-    {
+    private function validateRegistration(
+        string $email,
+        string $name,
+        string $password,
+        string $confirmation,
+        string $steamInput,
+    ): array {
         $errors = [];
 
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email) > self::MAX_EMAIL_LENGTH) {
@@ -79,6 +90,11 @@ final class AuthService
             $errors['password'] = 'password_too_long';
         } elseif ($password !== $confirmation) {
             $errors['password_confirmation'] = 'password_mismatch';
+        }
+        try {
+            SteamId::fromOptionalInput($steamInput);
+        } catch (InvalidSteamId $error) {
+            $errors['steam_id'] = 'steam_' . $error->errorCode;
         }
 
         return $errors;

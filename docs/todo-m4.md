@@ -125,15 +125,17 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when:** green; `php -l` clean.
 
 ### T5b. Steam ID in registration and in account settings  (skills: `add-route`, `add-unit-test`; new routes are **[ASK]**)
-- [ ] `UserRepository`: `updateSteamId(int $userId, ?SteamId): void`; `User` gets `?string $steamId` (map it in `PdoUserRepository` and `InMemoryUserRepository`).
-- [ ] `AuthService::register()` takes an optional Steam field, validates it with `SteamId::fromInput` and returns the error code per field like the other fields (`register.error.steam_<code>`); empty = no Steam ID.
+- [x] Done 2026-12-03 except the banner: `ce25293` (layers, tests) and the page commit; `SteamId::fromOptionalInput()` holds "empty = none"; the account form reuses the `register.error.steam_*` texts;
+  the header link is the user's name in the user chip. curl: every status in "Done when" checked, except the seed Steam IDs (they need the seeded players and duels of T8).
+- [x] `UserRepository`: `updateSteamId(int $userId, ?SteamId): void`; `User` gets `?string $steamId` (map it in `PdoUserRepository` and `InMemoryUserRepository`).
+- [x] `AuthService::register()` takes an optional Steam field, validates it with `SteamId::fromInput` and returns the error code per field like the other fields (`register.error.steam_<code>`); empty = no Steam ID.
   `AccountService::changeSteamId(int $userId, string $input)`: same validation, empty input clears it (so the user can remove it).
-- [ ] Routes (`public/index.php`, factory closure like the others): `GET /account` and `POST /account/steam`, both `Access::User`; success → 303 to `/account?saved=1` (notice from a whitelist, as `/demos?uploaded=1`),
+- [x] Routes (`public/index.php`, factory closure like the others): `GET /account` and `POST /account/steam`, both `Access::User`; success → 303 to `/account?saved=1` (notice from a whitelist, as `/demos?uploaded=1`),
   validation error → 422 with the form and the typed value kept. Template `public/views/account.html.php` with the shared partials, the CSRF field partial, a `<label>`, a help text explaining where to find the profile link, and the current value.
   A link to `/account` in the header partial (`$navItems` or the user menu), a field in `register.html.php`.
-- [ ] All texts as keys in `lang/pl.php` and `lang/en.php` (`account.*`, `register.steam*`, `register.error.steam_*`); `TranslatorTest` stays green.
+- [x] All texts as keys in `lang/pl.php` and `lang/en.php` (`account.*`, `register.steam*`, `register.error.steam_*`); `TranslatorTest` stays green.
 - [ ] Banner "Add your Steam ID" (a partial, shown on `/demos` and on the demo page when `steamId` is null), translated.
-- [ ] Tests (in-memory repository): register with a valid ID stores it; register with an invalid ID returns the error code and creates nothing; register without one still works; change, clear, and reject invalid.
+- [x] Tests (in-memory repository): register with a valid ID stores it; register with an invalid ID returns the error code and creates nothing; register without one still works; change, clear, and reject invalid.
 - **Done when (curl, with session cookie and token):** `GET /account` 200 (guest: 303 `/login`); valid POST 303 and the value shows on the page; `https://evil.example/profiles/76561198000000000` and a vanity link give 422; a POST without a CSRF token gives 403; the demo accounts in the seed get Steam IDs that match players in the seeded duels (T8).
 
 ### T6. `007_create_diagnosis_types.sql`

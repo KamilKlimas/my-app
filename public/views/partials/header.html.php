@@ -98,7 +98,7 @@ if ($user !== null && $user->role === \App\Model\Role::Admin) {
 
                 <?php if ($user !== null): ?>
                     <p class="user-chip">
-                        <span class="user-chip__name"><?= $e($user->name) ?></span>
+                        <a class="user-chip__name user-chip__link" href="/account"<?= $activeNav === 'account' ? ' aria-current="page"' : '' ?>><?= $e($user->name) ?><span class="visually-hidden">: <?= $e($t('layout.account')) ?></span></a>
                         <span class="user-chip__role"><?= $e($t('role.' . strtolower($user->role->value))) ?></span>
                     </p>
                     <form method="post" action="/logout">

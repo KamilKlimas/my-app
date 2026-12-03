@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controller\AccountController;
 use App\Controller\AdminController;
 use App\Controller\Api\DemoStatusController;
 use App\Controller\Api\DemoUploadController;
@@ -71,6 +72,7 @@ try {
     );
     $accountService = new AccountService($userRepository);
     $localeController = fn (): LocaleController => new LocaleController($session, $currentUser, $accountService);
+    $accountController = fn (): AccountController => new AccountController($view, $currentUser, $accountService);
 
     $demoRepository = new PdoDemoRepository($database);
     $demoService = new DemoService($demoRepository);
@@ -89,6 +91,8 @@ try {
     $routing->post('/register', $securityController, 'createAccount', Access::Guest);
     $routing->post('/logout', $securityController, 'logout', Access::Anyone);
     $routing->post('/locale', $localeController, 'change', Access::Anyone);
+    $routing->get('/account', $accountController, 'show', Access::User);
+    $routing->post('/account/steam', $accountController, 'changeSteamId', Access::User);
     $routing->get('/demos', $demoController, 'index', Access::User);
     $routing->post('/demos', $demoController, 'upload', Access::User);
     $routing->get('/demos/{id}', $demoController, 'show', Access::User);

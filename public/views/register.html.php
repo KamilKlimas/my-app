@@ -26,6 +26,17 @@
                     <?php endif; ?>
                 </p>
                 <p>
+                    <label for="steam-id"><?= $e($t('register.steam')) ?></label>
+                    <input type="text" id="steam-id" name="steam_id" value="<?= $e($steamId) ?>"
+                           autocomplete="off" spellcheck="false" maxlength="200"
+                           aria-describedby="steam-id-help<?= isset($errors['steam_id']) ? ' steam-id-error' : '' ?>"
+                           <?= isset($errors['steam_id']) ? 'aria-invalid="true"' : '' ?>>
+                    <small id="steam-id-help"><?= $e($t('register.steam_help')) ?></small>
+                    <?php if (isset($errors['steam_id'])): ?>
+                        <small id="steam-id-error" role="alert"><?= $e($t('register.error.' . $errors['steam_id'])) ?></small>
+                    <?php endif; ?>
+                </p>
+                <p>
                     <label for="password"><?= $e($t('register.password')) ?></label>
                     <input type="password" id="password" name="password"
                            autocomplete="new-password" minlength="8"

@@ -40,6 +40,10 @@ a:hover {
   text-decoration: none;
 }
 
+.user-chip__link[aria-current="page"] {
+  color: var(--color-accent);
+}
+
 .main-nav__link:hover {
   background: var(--color-surface);
   border-color: var(--color-border);

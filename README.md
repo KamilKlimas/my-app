@@ -41,9 +41,11 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `/`                | `SecurityController::home`     | przekierowanie: zalogowany → `/demos`, gość → `/login` |
 | `/login`           | `SecurityController::login`    | formularz logowania; `?registered=1` pokazuje komunikat po rejestracji |
 | `/register`        | `SecurityController::register` | formularz rejestracji                          |
-| `POST /register`   | `SecurityController::createAccount` | nowe konto z rolą USER → 303 na `/login?registered=1`; błędne pola → 422 z komunikatem przy polu; zajęty e-mail kończy się tak samo jak sukces (nie zdradza, kto ma konto) |
+| `POST /register`   | `SecurityController::createAccount` | nowe konto z rolą USER (Steam ID opcjonalne) → 303 na `/login?registered=1`; błędne pola → 422 z komunikatem przy polu; zajęty e-mail kończy się tak samo jak sukces (nie zdradza, kto ma konto) |
 | `POST /login`      | `SecurityController::authenticate` | logowanie: sukces → 303 na `/demos`, złe dane → 422 z jednym ogólnym komunikatem |
 | `POST /logout`     | `SecurityController::logout`   | wylogowanie: niszczy sesję i ciasteczko, 303 na `/login` |
+| `/account`         | `AccountController::show`      | ustawienia konta: zapisane Steam ID; `?saved=1` pokazuje komunikat po zapisie |
+| `POST /account/steam` | `AccountController::changeSteamId` | zapis Steam ID (SteamID64 albo link `/profiles/<id>`, puste pole usuwa): sukces → 303 na `/account?saved=1`, zły numer → 422 z komunikatem przy polu |
 | `POST /locale`     | `LocaleController::change`     | przełącznik PL/EN: język do sesji (zalogowanemu też do konta), 303 z powrotem na stronę; inny język niż `pl`/`en` → 400 |
 | `/demos`           | `DemoController::index`        | moje dema z bazy (tylko własne), tabela z filtrem `?map=`; statystyki i `?outcome=` na razie przykładowe |
 | `POST /demos`      | `DemoController::upload`       | upload formularzem (bez JS): sukces → 303 na `/demos?uploaded=1`, błąd walidacji → 422 z komunikatem, ciało większe niż `post_max_size` → 413 |

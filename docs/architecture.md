@@ -200,8 +200,8 @@ public/index.php → src/Routing.php → controller → service → repository i
   instead of failing every request. Ownership of a record (`owner` below) is a check on the record, not the route,
   and since M3 is a condition in the demo queries. Protected pages are not cached: the session sends `Cache-Control: no-store` on every page,
   so "back" after logout does not show them.
-- Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: diagnosis, scenario generation,
-  `.cfg` export, e-mail.
+- Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: scenario generation,
+  `.cfg` export, e-mail. Diagnosis is not a PHP service: it runs in the worker (D1), and PHP only reads the stored results.
 - Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`).
   Services depend on the interface, so unit tests swap in an in-memory double and need no database.
   Rows are mapped to `readonly` models by hand, which keeps types explicit and works with `readonly` (unlike `FETCH_CLASS`).
@@ -297,18 +297,23 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 
 | Table | Holds | Foreign keys (ON DELETE, reason) |
 |-------|-------|----------------------------------|
-| `users` *(exists)* | email, name, password hash, role (USER/ADMIN), locale, weekly-summary opt-in | — |
+| `users` *(exists)* | email, name, password hash, role (USER/ADMIN), locale, weekly-summary opt-in; planned for M4: `steam_id` (SteamID64, NULL until the user adds it, not unique, see D2) | — |
 | `maps` *(exists)* | name, radar image path, `pos_x`, `pos_y`, `scale` | — |
-| `demos` *(exists)* | `file_path` (`demos/<32 hex>.dem`, relative to the storage root, unique), `status` (CHECK pending/processing/ready/failed), `progress` 0-100, `error_code` (set exactly when failed: `invalid_header`, `parse_error` or `unknown_map`), `played_at` (NULL: a CS2 demo header has no match date, so a `ready` demo needs only `map_id`, `processed_at` and progress 100, migration 005), `uploaded_at`, `processed_at`; raw-file-deleted time comes with the cleanup job; partial index on `uploaded_at` for the queue | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed |
-| `duels` | round, ticks, player spawn and death position, view angles, killer position, weapons, measured values, flashed, trainable | `demo_id` CASCADE (duels come from the demo) |
-| `diagnosis_types` | code, severity, translation key | — |
+| `demos` *(exists)* | `file_path` (`demos/<32 hex>.dem`, relative to the storage root, unique), `status` (CHECK pending/processing/ready/failed), `progress` 0-100, `error_code` (set exactly when failed: `invalid_header`, `parse_error` or `unknown_map`), `played_at` (NULL: a CS2 demo header has no match date, so a `ready` demo needs only `map_id`, `processed_at` and progress 100, migration 005), `uploaded_at`, `processed_at`; raw-file-deleted time comes with the cleanup job; partial index on `uploaded_at` for the queue; planned for M4: `tracked_steam_id` (manual override of the tracked player, D2), `rounds_played`, `duration_seconds` (D8) | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed |
+| `demo_players` | the players of a demo: Steam ID, name, team number, own and enemy team score; key `(demo_id, steam_id)` | `demo_id` CASCADE (players belong to their demo) |
+| `duels` | round, ticks, victim and killer Steam ID, victim side, player spawn and death position, view angles, killer position, weapons, measured values, flashed, trainable; lost duels of **every** player of the demo (D2) | `demo_id` CASCADE (duels come from the demo) |
+| `diagnosis_types` | code (the six codes; the translation key follows from it), severity, trainable, `threshold` and `unit` (D9) | — |
 | `duel_diagnoses` | measured value per diagnosis | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |
 | `training_sets` | name, created time | `user_id` CASCADE; `map_id` RESTRICT |
 | `training_set_items` | position in the set | `training_set_id` CASCADE; `duel_id` CASCADE (a scenario without its duel is empty) |
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
 | `cron_runs` | job name, start, end, status, message | — |
 
-- View `v_death_hotspots`: lost duels grouped by user, map and grid cell, with the most common diagnosis. It feeds the Hotspots page.
+- Views (D4), two layers:
+  - `v_tracked_duels`: the duels of the tracked player of each `ready` demo, joined with the demo, its user and map. The only place that knows who "me" is: `victim_steam_id = COALESCE(demos.tracked_steam_id, users.steam_id)`.
+    The duel list of one demo reads it too.
+  - `v_death_hotspots`: on top of it, **one row per duel** with grid cell (256 units, D7), side, upload date, trainable and primary diagnosis (highest severity). It is not pre-aggregated:
+    the repositories group it with `GROUP BY` and bound filters, because an aggregated view cannot be filtered by issue or period afterwards. It feeds the Hotspots page.
 - Transactions: claiming a demo from the queue (done, the worker; see Worker), and saving a training set with its items (planned).
 - Referential actions in use: `demos.user_id` CASCADE (deleting an account removes its demos), `demos.map_id` RESTRICT (a map that has demos cannot be deleted); each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
@@ -386,6 +391,34 @@ The scratch scripts are in `worker/spike/` (gitignored).
      `(last round_end tick − round_announce_match_start tick) / 64`: `(143014 − 1276) / 64` = 36.9 min on Mirage. (`cs_win_panel_match` ends 193 ticks later.)
    - Players: `p.parse_player_info()` → `steamid`, `name`, `team_number`, ten rows. `team_number` is the side at the **end** of the match; the side per round comes from `*_team_num` in the events.
 
+## Decisions for M4
+
+Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser spike). The task list that builds them is `todo-m4.md`.
+
+- **D1. Diagnosis runs in the Python worker** (`diagnosis.py`). The worker is the only writer after parsing, and `ready` must be set in the same transaction as the duels, so a demo is never `ready` without its diagnoses.
+  Running the rules in PHP would need a second trigger after the worker (a new demo status plus a PHP CLI loop). The thresholds live in the database (D9), so the worker and the PHP pages read the same number.
+  The rules are tested with pytest (a valid and an invalid case per rule).
+- **D2. The tracked player comes from the account's Steam ID** (`users.steam_id`, SteamID64), so nobody picks a player per demo. The worker stores every player (`demo_players`) and the lost duels of **all** of them;
+  the tracked player of a demo is `COALESCE(demos.tracked_steam_id, users.steam_id)` (a manual override for one demo, else the account's ID). That expression lives only in the view `v_tracked_duels`,
+  so changing the Steam ID re-targets every old demo with no re-parse.
+  - Input: an optional field at registration and the account page `/account`; a SteamID64 or a `steamcommunity.com/profiles/<id>` link. A vanity link (`/id/<name>`) is rejected, because resolving it needs a Steam Web API key.
+  - No Steam ID, or one that is not among the demo's players: a banner links to `/account`, and the demo page offers "Which player are you?" for that one demo (sets `demos.tracked_steam_id`).
+  - The ID is not verified and not unique, on purpose: it only picks a player inside demos the user uploaded, so claiming someone else's ID shows nothing of theirs, and a UNIQUE would let a squatter lock the real owner out.
+    Steam OpenID login that proves the ID is an optional extra (T22a).
+- **D3. Visibility uses `approximate_spotted_by`.** The killer is visible to the player in a tick when the player's Steam ID is in the killer's list (radar spotting, which needs line of sight, so walls block it).
+  First contact is the first such tick shortly before the death; `not_visible` means the killer was never in the list. It replaces the earlier field-of-view and range rule: on Mirage it marked 45 % of the kills as seen, a 45° cone without walls 92 % (Parser facts, 2).
+  Limit, also for the help text in the UI: the game updates it periodically, so a peek of a few ticks can be missed and first contact can come slightly late.
+- **D4. Two views**, `v_tracked_duels` and `v_death_hotspots` (see Data model). Each layer is short enough to read aloud at the demo; grouping and filters stay in the repositories.
+- **D5. The period filter uses `demos.uploaded_at`**, because `played_at` is always NULL (a CS2 header has no date). The label says "uploaded in the last N days", so it is honest.
+- **D6. The radar is a `<canvas>` drawn by `public/js/radar.js`**, fed through `api.js` by `GET /api/duels/{id}` and `GET /api/hotspots`. PHP converts world positions to fractions 0–1 of the image (`RadarProjection`), so the canvas size is free.
+  The duel list and the spots table stay server-rendered: they are the text alternative and work without JS. The six radar images ship with the repo in M4; the admin upload (M6) replaces them.
+- **D7. Grid cell: 256 world units**, one constant in PHP (`HotspotGrid::CELL_SIZE`) and the same literal with a comment in the view. The pattern check on 10 demos (T24) decides whether it changes.
+- **D8. Demo page facts.** The game mode and "parsed in N s" are dropped (the header carries neither). The page shows rounds, score and the match duration, which the worker computes as
+  `(last round_end tick − round_announce_match_start tick) / 64` (Parser facts, 4: the header has no playback ticks and there is no `round_start` event). "Repeats N×" comes from the pattern query; the training-set button stays disabled until M5.
+- **D9. Thresholds are columns on `diagnosis_types`** (`threshold NUMERIC NULL`, `unit`), seeded by a migration and changed only by a new migration with the reason in a SQL comment.
+  Starting values are placeholders until they are tuned against hand-checked duels (T23): crosshair offset 8°, speed 100 u/s, reaction 400 ms, crossfire 2 enemies in 2 s.
+  One global set, not adapted to the player's skill: that needs data from many players; a per-user or per-tier table later would not change the worker's or the views' shape (idea in `roadmap.md` → Optional).
+
 ## Scheduled jobs *(planned)*
 
 | Job | When | What | Safe to re-run because |
@@ -399,8 +432,6 @@ Each run is logged in `cron_runs`.
 
 ## Open technical questions
 
-- **Where diagnosis runs:** in the parser worker, or in PHP from the raw duel data the worker stores. Undecided, to settle at the start of M4 together with the data format the worker writes (a `duels` table with raw measurements). PHP would keep the rules unit-tested with PHPUnit and explainable at the demo.
 - **`bot_place` accuracy and height offset:** checked in CS2 on de_mirage (2026-11-12): works, no correction needed. Bot feet vs target height: crate 0.1, plank on a crate 0.1, flat ground 1.5, stairs 3.7 units (the hull rests on the higher step). Horizontally the bot lands under the crosshair; the theoretical error is about 3 units, because pitch stops at 89°. Open: which way the placed bot faces. `setpos_player` and `ent_setang` exist but were not needed. `getpos` inside the same `.cfg` still prints the old position, so measure by hand afterwards.
-- **Visibility data (answered in M1, rule decided in M4):** "first contact" and "trainable" use `approximate_spotted_by` (the player's Steam ID in the killer's list); measurements in Parser facts for M4.
-- **Worker memory for full parsing:** the M3 worker needs about 45 MB; parsing the events needs up to about 1.4 GiB for a large demo (M4: measure, then set `mem_limit`, the worker count and `stop_grace_period`).
+- **Worker memory for full parsing:** the M3 worker needs about 45 MB; the M4 parse was measured at 552 MiB on a normal demo and 731 MiB on the biggest one (Parser facts, 3). Still open: setting `mem_limit`, the worker count and `stop_grace_period` from those numbers (T12).
 - **Writing into the CS2 folder:** Chrome may block writing to the Steam folder; the fallback is a normal download.

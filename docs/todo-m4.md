@@ -57,6 +57,8 @@ How to use this file:
 - **Done when:** each of the four has an answer with a code snippet; the visibility question has a yes/no.
 
 ### T4. Record the decisions  (write into `architecture.md`, delete the question from "Open technical questions")
+- [x] Done 2026-12-03: `architecture.md` → "Decisions for M4" (D1–D9, D8 with the duration formula from T3); "Data model" updated (`demo_players`, Steam ID columns, `diagnosis_types` thresholds, the two views);
+  "Where diagnosis runs" and "Visibility data" removed from the open questions; worker memory left open until T12.
 All nine were decided with the owner on 2026-12-02. This task is only copying them into `architecture.md` (and deleting the answered questions there).
 
 - [x] **D1. Where diagnosis runs: decided, the Python worker.** The worker is the only writer after parsing, and "ready" must be atomic with the duels, so the rules run there, in one module `diagnosis.py`.

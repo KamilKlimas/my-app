@@ -18,7 +18,7 @@ The worker uses `demoparser2` 0.41.4 (Python). Known facts (`docs/architecture.m
 
 - `player_death` with `player=["X","Y","Z","pitch","yaw"]` gives `attacker_*` and `user_*` in the units `setpos` uses; its `distance` is in metres.
 - Kills from the warm-up are cut off after the last `round_announce_match_start`. Coaches (`Coach|...`) appear in the ticks and must be skipped.
-- Visibility: the parser gives only the radar flags `spotted` and `approximate_spotted_by`, no line of sight (D3 below).
+- Visibility: `approximate_spotted_by` on the killer's tick row lists the enemies that see the killer (radar spotting, needs line of sight; D3 below).
 - Everything else (per-tick props, flash duration, scores, rounds, duration, memory) is answered by the spike T3 in `architecture.md` → "Parser facts for M4".
   Do not rely on a field before it is listed there.
 
@@ -39,8 +39,8 @@ Units and time:
 A death of a player where the killer is an enemy player. Teamkills, suicides and world deaths are not duels (the worker skips them; a CHECK `victim_steam_id <> killer_steam_id` backs it up).
 For each one compute:
 
-- first contact tick: the first tick shortly before the death where the killer was visible to the player. D3: inside the player's field of view and within range, without wall occlusion,
-  unless T3 shows that the `spotted` flags are good enough to replace it. `NULL` when never visible;
+- first contact tick: the first tick shortly before the death where the killer was visible to the player. D3: the player's Steam ID is in the killer's `approximate_spotted_by`
+  (no field-of-view cone). The flag is checked periodically, so a very short peek can be missed. `NULL` when never visible;
 - crosshair offset at first contact, in degrees: the angle between the player's view direction and the vector from the player's eyes to the killer's head;
 - the player's horizontal speed at each of their shots during the duel;
 - time to damage: from first contact to the player's first damage on the killer, in ms, or `NULL` (never hit);
@@ -129,7 +129,6 @@ Rules:
 ## Open questions (update this section when they are answered)
 
 - `bot_place`: checked in CS2 on de_mirage on 2026-11-12, works without a correction (details in `architecture.md` → Open technical questions). Still open: which way the placed bot faces.
-- Visibility rule (D3 or the `spotted` flags): decided by T3; record the answer here and in `architecture.md`.
 - The Hotspots `issue` filter uses mock values `crosshair`, `moving`, `position`, `flashed`. T20 switches them to the diagnosis codes and decides whether `slow_reaction`
   and `crossfire` get filter options.
 - The `.cfg` preview in `TrainingController` is a hand-written mock and doesn't follow the format above (alias `d1_s1`, `bot_add_t 1`, one decimal place, `setang` with two values,

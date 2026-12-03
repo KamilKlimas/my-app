@@ -342,9 +342,49 @@ This table is the source for the graded Mermaid ERD in `README.md`, written once
 - Radar position for a 1024 px radar image: `x = (world_x − pos_x) / scale`, `y = (pos_y − world_y) / scale`; scale linearly for other sizes.
 - Demos run at 64 ticks per second. The scenario spawn is the player's position and view at first contact minus 48 ticks (0.75 s); the bot stands where the killer was at first contact.
 - `.cfg` placement uses `bot_place`, which puts an existing, living bot where the player's crosshair ray hits the world. Each scenario is one line: `setpos x y z+50; setang 89 0 0; bot_place; setpos <spawn>; setang <view>`, where `x y z` is the killer's position from the demo (feet, same units as `getpos`). CS2 has no `wait` command, and the line works without one: the server applies the teleport before `bot_place` traces. Requires `sv_cheats 1`, so offline or private games only.
-- Parser facts for M4 (`demoparser2` 0.41.4, measured in M1): `player_death` with `player=["X","Y","Z","pitch","yaw"]` gives `attacker_*` and `user_*` in the units `setpos` uses; `distance` is in metres.
-  Kills from the warm-up are cut off after the last `round_announce_match_start`. Coaches (`Coach|...`) appear in the ticks and must be skipped.
 - The `.cfg` export is deterministic: the same training set always gives a byte-identical file, so it can be tested with exact expected output.
+
+## Parser facts for M4
+
+`demoparser2` 0.41.4, measured in M4 task T3 (2026-12-03) on two ESL demos (Mirage 270 MiB for everything, Ancient 392 MiB, the biggest available, for memory) in the worker image.
+The scratch scripts are in `worker/spike/` (gitignored).
+`p = DemoParser(path)`; every call returns a pandas DataFrame. Steam IDs are strings in events and `uint64` in ticks.
+
+1. **Events.**
+   - `p.parse_event("player_death", player=["X", "Y", "Z", "pitch", "yaw", "team_num"])` gives `tick`, `attacker_steamid`, `attacker_name`,
+     `user_steamid` (the victim), `weapon` (`ak47`, without `weapon_`), `headshot`, `hitgroup`, `distance` (metres), `penetrated`, `thrusmoke`, `attackerblind`, `attackerinair`,
+     `assister_*`, `assistedflash`, and `attacker_*` and `user_*` for every requested player prop. Positions are in the units `setpos` uses; `*_team_num` is the side at that tick (2 = T, 3 = CT).
+     A world or self kill has an empty or equal attacker: skip it.
+   - `weapon_fire` gives `tick`, `user_*`, `weapon` (`weapon_ak47`, with the prefix), `silenced`. `player_hurt` gives `tick`, `attacker_*`, `user_*`, `weapon`, `dmg_health`, `health`, `hitgroup`.
+   - **`player_blind` does not exist** in these demos (`parse_event` returns an empty list, not a DataFrame). Being flashed comes from the tick prop `flash_duration` (see 2); it exists, but T3 only saw `0.0`, so check a flashed death before relying on it.
+   - **`round_start` and `round_end` are not in `list_game_events()`**, but the parser builds them from entity state when asked:
+     `p.parse_event("round_end", other=["team_rounds_total"])` → `tick`, `round`, `winner` (`T`/`CT`), `reason` (`ct_killed`, `bomb_exploded`, …), `ct_team_rounds_total`, `t_team_rounds_total`.
+     `round_freeze_end` and `round_announce_match_start` are real events. Without `other=["team_rounds_total"]` the score columns are missing (KeyError).
+   - From M1: warm-up kills are cut off after the last `round_announce_match_start`; coaches (`Coach|...`) appear in the ticks and must be skipped.
+2. **Per-tick props.** `p.parse_ticks(["X", "Y", "Z", "pitch", "yaw", "velocity_X", "velocity_Y", "flash_duration", "spotted", "approximate_spotted_by", "active_weapon_name", "team_num", "is_alive", "health"], ticks=[...])`
+   returns one row per player and tick with `tick`, `steamid`, `name` and every prop. `active_weapon_name` is a display name (`AK-47`), unlike the events.
+   - `velocity_*` is derived from the position difference to the previous **requested** tick: the first tick of a window is NaN, sparse ticks give nonsense (−3291 u/s at a 16-tick step),
+     and a respawn teleport gives spikes (max 146 000 u/s). Request contiguous ticks and ignore values above about 300 u/s (p95 was 231).
+   - **Visibility: yes, a real flag exists.** `approximate_spotted_by` on player K's row lists the Steam IDs of the enemies that see K (`spotted` is true when the list is not empty).
+     The game sets it for the radar, which needs line of sight, so walls block it. Over 106 kills on Mirage the victim had the killer in that list during the last 2 s in 45 % of the kills;
+     a 45° field-of-view cone without walls matched 92 %, and every "spotted" kill was also inside the cone. It is "approximate": checked periodically, not every tick, so a peek of a few ticks can be missed.
+     ```python
+     victim_saw_killer = victim_steamid in [int(s) for s in killer_row["approximate_spotted_by"]]
+     ```
+3. **Memory and time** (one CPU, peak RSS of the process via `resource.getrusage`):
+
+   | Demo | File | M4 plan: events + ticks in 2 s windows before each death | Worst case: 5 props on every tick |
+   |------|------|-----------------------------------------------------------|-----------------------------------|
+   | Mirage (normal) | 270 MiB | 28 s, 552 MiB (2.0× the file) | 31 s, 919 MiB (3.4×) |
+   | Ancient (biggest) | 392 MiB | 42 s, 731 MiB (1.9×) | 44 s, 1 250 MiB (3.2×) |
+
+   Time is roughly the file read and does not depend on how many ticks are requested; memory does. At the 300 MB upload limit the M4 plan stays under 1 GiB.
+4. **Match facts.**
+   - Score and rounds: the last row of `round_end` (with `other=["team_rounds_total"]`): Mirage 16 rounds, 13 : 3. The totals belong to the team, so they survive the half-time side swap;
+     `ct_` and `t_` mean the side at the end.
+   - Duration: **the header has no playback ticks or duration** (only `map_name`, `server_name`, `patch_version`, `demo_version_*`, …), so it is
+     `(last round_end tick − round_announce_match_start tick) / 64`: `(143014 − 1276) / 64` = 36.9 min on Mirage. (`cs_win_panel_match` ends 193 ticks later.)
+   - Players: `p.parse_player_info()` → `steamid`, `name`, `team_number`, ten rows. `team_number` is the side at the **end** of the match; the side per round comes from `*_team_num` in the events.
 
 ## Scheduled jobs *(planned)*
 
@@ -361,6 +401,6 @@ Each run is logged in `cron_runs`.
 
 - **Where diagnosis runs:** in the parser worker, or in PHP from the raw duel data the worker stores. Undecided, to settle at the start of M4 together with the data format the worker writes (a `duels` table with raw measurements). PHP would keep the rules unit-tested with PHPUnit and explainable at the demo.
 - **`bot_place` accuracy and height offset:** checked in CS2 on de_mirage (2026-11-12): works, no correction needed. Bot feet vs target height: crate 0.1, plank on a crate 0.1, flat ground 1.5, stairs 3.7 units (the hull rests on the higher step). Horizontally the bot lands under the crosshair; the theoretical error is about 3 units, because pitch stops at 89°. Open: which way the placed bot faces. `setpos_player` and `ent_setang` exist but were not needed. `getpos` inside the same `.cfg` still prints the old position, so measure by hand afterwards.
-- **Visibility data (answered in M1):** the parser gives only the radar flags `spotted` and `approximate_spotted_by`, no line of sight. "First contact" and "trainable" are therefore based on those flags; the exact rule is defined in M4.
+- **Visibility data (answered in M1, rule decided in M4):** "first contact" and "trainable" use `approximate_spotted_by` (the player's Steam ID in the killer's list); measurements in Parser facts for M4.
 - **Worker memory for full parsing:** the M3 worker needs about 45 MB; parsing the events needs up to about 1.4 GiB for a large demo (M4: measure, then set `mem_limit`, the worker count and `stop_grace_period`).
 - **Writing into the CS2 folder:** Chrome may block writing to the Steam folder; the fallback is a normal download.

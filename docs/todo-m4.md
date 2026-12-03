@@ -47,7 +47,9 @@ How to use this file:
 ## Phase 1: spike and decisions
 
 ### T3. Spike: what can `demoparser2` 0.41.4 give us?  (no production code)
-- [ ] With 1–2 of your own demos in a scratch script (not committed, or under `worker/spike/`), answer and write down in `architecture.md` → "Parser facts for M4":
+- [x] Done 2026-12-03 on two ESL demos (Mirage, Ancient): answers in `architecture.md` → "Parser facts for M4", scripts in `worker/spike/` (gitignored).
+  Visibility: **yes**, `approximate_spotted_by` (line-of-sight radar flag); it replaces the field-of-view rule in D3 (owner, 2026-12-03). `player_blind` does not exist (use `flash_duration`); the header has no duration.
+- With 1–2 of your own demos in a scratch script (not committed, or under `worker/spike/`), answer and write down in `architecture.md` → "Parser facts for M4":
   1. Events and fields: `player_death` (attacker/victim ids, weapon, headshot, tick), `weapon_fire`, `player_hurt`, `player_blind`/flash duration, `round_start`/`round_end`, team scores.
   2. Per-tick props via `parse_ticks`: position `X/Y/Z`, `pitch`, `yaw`, velocity (or speed), flash duration, **spotted/visibility flags if they exist**, active weapon, team/side.
   3. Peak memory and time on a normal demo (the docs estimate about 2× the file size, up to 1.4 GiB) and on the biggest one you have.
@@ -73,8 +75,10 @@ All nine were decided with the owner on 2026-12-02. This task is only copying th
      the fallback "Which player are you?" form for that one demo (sets `demos.tracked_steam_id`).
   3. **Optional upgrade (T22a):** "Link through Steam" (Steam OpenID 2.0) proves that the ID is yours. The typed ID is unverified, which is acceptable here: it only decides which
      duels *you* see among demos *you* uploaded, so claiming someone else's ID gives no access to their data. Do not make the ID unique for that reason (squatting would lock the real owner out).
-- [x] **D3. Visibility: decided, field of view + range** (default if T3 finds no real spotted flag; a real flag found in T3 replaces it). First contact = first tick the killer was inside the
-  player's field of view and within range, without wall occlusion; `not_visible` then means "never in the field of view". Document the limit in the UI help text.
+- [x] **D3. Visibility: decided, the `approximate_spotted_by` flag** (changed by the owner on 2026-12-03 after T3; the earlier field-of-view + range rule is dropped).
+  The killer is visible to the player in a tick when the player's Steam ID is in the killer's `approximate_spotted_by` (the game's radar spotting, which needs line of sight, so walls block it).
+  First contact = the first such tick shortly before the death; `not_visible` means "never in that list". On Mirage this marked 45 % of the kills as seen, a 45° cone without walls 92 %.
+  Limit, for the UI help text: the game checks it periodically, so a peek of a few ticks can be missed and first contact can come slightly late.
 - [x] **D4. Views: decided, two views.** Two layers, each readable at the demo. `v_tracked_duels`: the duels of the tracked player (D2), joined with demo, user and map. `v_death_hotspots`: on top of it,
   one row per duel with grid cell, side, upload date, trainable and primary diagnosis. The repositories group it with `GROUP BY` and bound filters
   (a pre-aggregated view cannot be filtered by issue or period afterwards). The duel list of one demo reads `v_tracked_duels` too, so the "who am I" rule has one home.
@@ -344,7 +348,7 @@ Never cut T25 or the ownership checks.
 
 ## Open risks to watch
 
-- Visibility data may not exist (T3): D3 fallback makes `not_visible` weaker; say so in the UI.
+- Visibility is the game's periodic spotting flag (D3): a very short peek can be missed, so `not_visible` and first contact are approximate; say so in the UI.
 - Full parsing is heavy (memory, time): the 3-demos-per-user queue limit and a single worker keep it bounded; a demo killed mid-parse stays `processing` until the M6 requeue job.
 - Thresholds are guesses until T23; do not present diagnoses as facts before that. They are one global set, not adjusted to the player's skill (D9).
 - The bundled radar images come from the game's files (T8a): fine for coursework, mention it in the README; a wrong calibration shows as points in the wrong place, so check every map once.

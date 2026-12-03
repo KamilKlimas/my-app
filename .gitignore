@@ -18,6 +18,9 @@ notes/
 # Local drafts of agent playbooks for areas that aren't built yet
 .agents/drafts/
 
+# Throwaway parser experiments (M4 T3); the findings go into docs/architecture.md
+worker/spike/
+
 # Uploaded demos (LocalDemoStorage creates storage/demos); the empty folder is tracked so Docker does not create it as root
 storage/*
 !storage/.gitkeep

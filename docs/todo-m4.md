@@ -107,10 +107,12 @@ Each file is its own commit. `bin/migrate.php` applies new files on container st
 Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempotent (`ON CONFLICT DO NOTHING`) and dev-only.
 
 ### T5. `006_create_demo_players.sql` and tracked player columns
-- [ ] `demo_players(demo_id FK CASCADE "players belong to their demo", steam_id BIGINT, name VARCHAR(64), team_number SMALLINT, score_own SMALLINT, score_enemy SMALLINT, PRIMARY KEY (demo_id, steam_id))`.
-- [ ] `ALTER TABLE demos ADD tracked_steam_id BIGINT NULL` (manual override only, see D2), `rounds_played SMALLINT NULL` and `duration_seconds INTEGER NULL CHECK (duration_seconds >= 0)` (D8). Enforce "the override is a player of this demo" with a composite FK
+- [x] Done 2026-12-03: applied on the existing volume and on an empty database (`migrate_check`); composite FK used, with `ON DELETE SET NULL (tracked_steam_id)`;
+  extra CHECKs: `demo_players.steam_id` in the SteamID64 range (bots are skipped by the worker), `team_number IN (2, 3)`, scores and `rounds_played` ≥ 0. Every CHECK, the PK and the FK tried by hand and rejected.
+- [x] `demo_players(demo_id FK CASCADE "players belong to their demo", steam_id BIGINT, name VARCHAR(64), team_number SMALLINT, score_own SMALLINT, score_enemy SMALLINT, PRIMARY KEY (demo_id, steam_id))`.
+- [x] `ALTER TABLE demos ADD tracked_steam_id BIGINT NULL` (manual override only, see D2), `rounds_played SMALLINT NULL` and `duration_seconds INTEGER NULL CHECK (duration_seconds >= 0)` (D8). Enforce "the override is a player of this demo" with a composite FK
   `(id, tracked_steam_id) → demo_players(demo_id, steam_id)` if it is not awkward (needs a `UNIQUE (demo_id, steam_id)` target, which the primary key already is); otherwise in the repository, and record why.
-- [ ] `ALTER TABLE users ADD steam_id BIGINT NULL CHECK (steam_id IS NULL OR steam_id BETWEEN 76561197960265729 AND 76561202255233023)` (SteamID64 range; `BIGINT` holds it).
+- [x] `ALTER TABLE users ADD steam_id BIGINT NULL CHECK (steam_id IS NULL OR steam_id BETWEEN 76561197960265729 AND 76561202255233023)` (SteamID64 range; `BIGINT` holds it).
   **No UNIQUE** (D2: unverified ID, squatting must not lock anyone out). Index not needed (the view joins on `users.id`).
 - **Done when:** the runner applies it on a fresh volume and on an existing one; `\d demo_players` and `\d users` show keys, the CHECK and comments.
 

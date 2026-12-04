@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **006**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **008**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -139,7 +139,9 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when (curl, with session cookie and token):** `GET /account` 200 (guest: 303 `/login`); valid POST 303 and the value shows on the page; `https://evil.example/profiles/76561198000000000` and a vanity link give 422; a POST without a CSRF token gives 403; the demo accounts in the seed get Steam IDs that match players in the seeded duels (T8).
 
 ### T6. `007_create_diagnosis_types.sql`
-- [ ] `diagnosis_types(id, code UNIQUE CHECK (code IN (six codes)), severity SMALLINT, trainable BOOLEAN, threshold NUMERIC NULL, unit VARCHAR(8) NULL)`; seed the six codes from `product.md`
+- [x] Done 2026-12-04: applied on the existing volume and on an empty database (`migrate_check`); six rows; severity `not_visible` 6 … `moving_shot` 1, UNIQUE; extra CHECKs: threshold > 0, unit whitelist,
+  threshold and unit set together. Unknown code, duplicate code and severity, severity 0, threshold 0, threshold without unit and the reverse, unit `km` tried by hand and rejected; PHPUnit 300 green.
+- [x] `diagnosis_types(id, code UNIQUE CHECK (code IN (six codes)), severity SMALLINT, trainable BOOLEAN, threshold NUMERIC NULL, unit VARCHAR(8) NULL)`; seed the six codes from `product.md`
   (`trainable`: crosshair_off, moving_shot, slow_reaction = true; flashed, not_visible, crossfire = false), the severities and the placeholder thresholds (D9).
 - **Done when:** `SELECT code, threshold, unit FROM diagnosis_types` returns six rows.
 

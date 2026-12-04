@@ -293,7 +293,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | GET | `/admin/queue` | ADMIN | processing status | planned |
 | POST | `/admin/queue/{id:\d+}/retry` | ADMIN | retry a failed demo | planned |
 
-## Data model *(`users`, `maps`, `demos` and `demo_players` exist, the rest is planned)*
+## Data model *(`users`, `maps`, `demos`, `demo_players`, `diagnosis_types`, `duels` and `duel_diagnoses` exist, the rest is planned)*
 
 | Table | Holds | Foreign keys (ON DELETE, reason) |
 |-------|-------|----------------------------------|
@@ -301,9 +301,9 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `maps` *(exists)* | name, radar image path, `pos_x`, `pos_y`, `scale` | — |
 | `demos` *(exists)* | `file_path` (`demos/<32 hex>.dem`, relative to the storage root, unique), `status` (CHECK pending/processing/ready/failed), `progress` 0-100, `error_code` (set exactly when failed: `invalid_header`, `parse_error` or `unknown_map`), `played_at` (NULL: a CS2 demo header has no match date, so a `ready` demo needs only `map_id`, `processed_at` and progress 100, migration 005), `uploaded_at`, `processed_at`; raw-file-deleted time comes with the cleanup job; partial index on `uploaded_at` for the queue; `tracked_steam_id` (manual override of the tracked player, D2), `rounds_played`, `duration_seconds` (D8), all NULL until set or parsed (migration 006) | `user_id` CASCADE (a demo means nothing without its owner); `map_id` RESTRICT (a map with demos cannot disappear), NULL until parsed; `(id, tracked_steam_id)` → `demo_players` SET NULL (`tracked_steam_id`) only: the override must be a player of this very demo, and if that row goes the demo falls back to the account's Steam ID |
 | `demo_players` *(exists)* | the players of a demo: Steam ID (SteamID64 range, so bots with ID 0 are skipped by the worker), name, team number (2 = T, 3 = CT, the side at the end), own and enemy team score; key `(demo_id, steam_id)`. The score belongs to the team and repeats on its five rows, accepted so the tracked player's row reads "mine : theirs" without knowing which side they ended on | `demo_id` CASCADE (players belong to their demo) |
-| `duels` | round, ticks, victim and killer Steam ID, victim side, player spawn and death position, view angles, killer position, weapons, measured values, flashed, trainable; lost duels of **every** player of the demo (D2) | `demo_id` CASCADE (duels come from the demo) |
+| `duels` *(exists)* | round, ticks, victim and killer Steam ID, victim side (`CT`/`T` in that round), position and view at first contact, spawn (contact − 48 ticks), killer position, death position, weapons, measured values (crosshair offset, speed at shot, time to damage, enemies involved), flashed; lost duels of **every** player of the demo (D2). No contact (never visible) = `first_contact_tick`, contact, spawn and crosshair offset all NULL together (`duels_contact_all_or_none`). `trainable` is a generated column (`first_contact_tick IS NOT NULL AND NOT flashed`), so the glossary rule has one home and the worker never writes it. `UNIQUE (demo_id, victim_steam_id, death_tick)` makes re-runs idempotent and its index serves lookups by demo; CHECKs: no self kill, contact ≤ death, angle and value ranges (migration 008) | `demo_id` CASCADE (duels come from the demo); `(demo_id, victim_steam_id)` and `(demo_id, killer_steam_id)` → `demo_players` CASCADE (a duel without its player means nothing; the key also makes both players of this very demo) |
 | `diagnosis_types` *(exists)* | code (CHECK on the six codes, unique; the translation key follows from it), severity (unique, so the primary diagnosis never ties), trainable, `threshold` (NUMERIC > 0, NULL for yes/no rules) and `unit` (`deg`, `u/s`, `ms`, `enemies`), set together or not at all (D9); the six rows are seeded by migration 007 | — |
-| `duel_diagnoses` | measured value per diagnosis | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |
+| `duel_diagnoses` *(exists)* | measured value per diagnosis, in the type's unit, ≥ 0; NULL exactly for types without a threshold (`flashed`, `not_visible`), kept by the worker because a CHECK cannot read `diagnosis_types`; key `(duel_id, diagnosis_type_id)` (migration 009) | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |
 | `training_sets` | name, created time | `user_id` CASCADE; `map_id` RESTRICT |
 | `training_set_items` | position in the set | `training_set_id` CASCADE; `duel_id` CASCADE (a scenario without its duel is empty) |
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
@@ -316,10 +316,12 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
     the repositories group it with `GROUP BY` and bound filters, because an aggregated view cannot be filtered by issue or period afterwards. It feeds the Hotspots page.
 - Transactions: claiming a demo from the queue (done, the worker; see Worker), and saving a training set with its items (planned).
 - Referential actions in use: `demos.user_id` CASCADE (deleting an account removes its demos), `demos.map_id` RESTRICT (a map that has demos cannot be deleted), `demo_players.demo_id` CASCADE,
-  and `demos_tracked_player_fk` with `ON DELETE SET NULL (tracked_steam_id)`: the column list (PostgreSQL 15+) clears only the override; a plain SET NULL would also try to null `demos.id`. Each FK has its reason in a comment in the migration.
+  and `demos_tracked_player_fk` with `ON DELETE SET NULL (tracked_steam_id)`: the column list (PostgreSQL 15+) clears only the override; a plain SET NULL would also try to null `demos.id`.
+  `duels.demo_id`, `duels_victim_fk` and `duels_killer_fk` CASCADE (deleting a demo removes its players and duels along both paths; RESTRICT, checked at once, could block that depending on the order),
+  `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 

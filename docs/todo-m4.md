@@ -146,13 +146,16 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when:** `SELECT code, threshold, unit FROM diagnosis_types` returns six rows.
 
 ### T7. `008_create_duels.sql` and `009_create_duel_diagnoses.sql`
-- [ ] `duels`: `id`, `demo_id` (FK CASCADE "duels come from the demo"), `round_number`, `victim_steam_id`, `killer_steam_id`, `victim_side` (`'CT'|'T'` CHECK),
+- [x] Done 2026-12-04: applied on the existing volume and on an empty database (`migrate_check`). Beyond the plan: composite FKs from victim and killer to `demo_players` (CASCADE),
+  no separate `demo_id` index (the UNIQUE key starts with it), contact/spawn/crosshair offset all-or-none (`num_nulls`), contact ≤ death, `trainable` a **generated** column (so T10 does not return it),
+  `measured_value` NULL only for types without a threshold (worker rule). Every CHECK, the UNIQUE key, the FKs, the RESTRICT and writing `trainable` tried by hand and rejected; demo delete cascades.
+- [x] `duels`: `id`, `demo_id` (FK CASCADE "duels come from the demo"), `round_number`, `victim_steam_id`, `killer_steam_id`, `victim_side` (`'CT'|'T'` CHECK),
   `first_contact_tick` (NULL when never visible), `death_tick`, victim position and view at contact (`contact_x/y/z`, `contact_pitch/yaw`), spawn position and view
   (`spawn_x/y/z`, `spawn_pitch/yaw`, 48 ticks before contact), killer position (`killer_x/y/z`), death position (`death_x/y/z`), `victim_weapon`, `killer_weapon`,
   raw measurements `crosshair_offset_deg`, `speed_at_shot`, `time_to_damage_ms` (NULL = never hit), `flashed`, `enemies_involved`, `trainable`.
   `DOUBLE PRECISION` for coordinates like `maps`; `UNIQUE (demo_id, victim_steam_id, death_tick)` (idempotent re-runs); index on `(demo_id)`; CHECKs on ranges.
-- [ ] `duel_diagnoses(duel_id FK CASCADE, diagnosis_type_id FK RESTRICT "a type in use cannot be deleted", measured_value NUMERIC, PRIMARY KEY (duel_id, diagnosis_type_id))`.
-- [ ] Teamkills and world deaths are not duels: the worker skips them, a CHECK `victim_steam_id <> killer_steam_id` backs it up.
+- [x] `duel_diagnoses(duel_id FK CASCADE, diagnosis_type_id FK RESTRICT "a type in use cannot be deleted", measured_value NUMERIC, PRIMARY KEY (duel_id, diagnosis_type_id))`.
+- [x] Teamkills and world deaths are not duels: the worker skips them, a CHECK `victim_steam_id <> killer_steam_id` backs it up.
 - **Done when:** invalid rows (bad side, duplicate death, negative scale of anything) are rejected by hand in `psql`.
 
 ### T8. `010_create_view_v_tracked_duels.sql` and `011_create_view_v_death_hotspots.sql`
@@ -209,7 +212,7 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 
 ### T10. Diagnosis rules  (D1)
 - [ ] `duellab_worker/diagnosis.py`: reads thresholds once from `diagnosis_types` (a `Thresholds` dataclass built by a small `ThresholdCatalog` like `MapCatalog`), one small function per rule, returns `[(code, measured_value)]`
-  plus `trainable = visible and not flashed` (glossary).
+  (`trainable` is a generated column of `duels` since T7, so the worker neither computes nor writes it).
 - [ ] pytest: every code at the boundary (just below = no, at threshold = yes); flashed and not_visible are not trainable; several diagnoses at once; clean duel → none;
   crossfire ignores a hit by an enemy the player could not see, a grenade or fire hit, and a hit outside the 1 s window.
 - **Done when:** green; no number literal in the rules (only the loaded thresholds). *If D1 = PHP:* put this in `src/Service/DiagnosisService.php` with PHPUnit instead and add the trigger task to Phase 4.

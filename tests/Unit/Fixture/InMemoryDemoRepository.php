@@ -22,6 +22,9 @@ final class InMemoryDemoRepository implements DemoRepository
     /** @var array<int, Tracking> */
     private array $tracking = [];
 
+    /** @var array<int, string> */
+    private array $trackedSteamIds = [];
+
     public bool $failOnCreate = false;
 
     public function add(Demo $demo): void
@@ -85,6 +88,7 @@ final class InMemoryDemoRepository implements DemoRepository
             null,
             null,
             null,
+            null,
         );
 
         return $id;
@@ -115,6 +119,12 @@ final class InMemoryDemoRepository implements DemoRepository
         $this->tracking[$demoId] = $tracking;
     }
 
+    public function trackPlayer(int $demoId, string $steamId): void
+    {
+        $this->tracking[$demoId] = Tracking::Tracked;
+        $this->trackedSteamIds[$demoId] = $steamId;
+    }
+
     public function countReadyForUser(int $userId): int
     {
         return count(array_filter(
@@ -132,6 +142,17 @@ final class InMemoryDemoRepository implements DemoRepository
         return array_values(array_filter($this->players, static fn (DemoPlayer $player): bool => $player->demoId === $demoId));
     }
 
+    public function trackedPlayerFor(int $userId, int $demoId): ?DemoPlayer
+    {
+        foreach ($this->playersFor($userId, $demoId) as $player) {
+            if ($player->steamId->value === ($this->trackedSteamIds[$demoId] ?? null)) {
+                return $player;
+            }
+        }
+
+        return null;
+    }
+
     public function trackingFor(int $userId, int $demoId): ?Tracking
     {
         return $this->findOwned($userId, $demoId) === null ? null : ($this->tracking[$demoId] ?? null);
@@ -141,7 +162,7 @@ final class InMemoryDemoRepository implements DemoRepository
     {
         foreach ($this->playersFor($userId, $demoId) as $player) {
             if ($player->steamId->value === $steamId->value) {
-                $this->tracking[$demoId] = Tracking::Tracked;
+                $this->trackPlayer($demoId, $steamId->value);
 
                 return true;
             }

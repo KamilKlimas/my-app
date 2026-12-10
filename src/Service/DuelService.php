@@ -26,6 +26,11 @@ final class DuelService
         return $this->duels->findForDemo($userId, $demoId);
     }
 
+    public function trackedPlayerFor(int $userId, int $demoId): ?DemoPlayer
+    {
+        return $this->demos->trackedPlayerFor($userId, $demoId);
+    }
+
     public function trackingFor(int $userId, int $demoId): ?Tracking
     {
         return $this->demos->trackingFor($userId, $demoId);

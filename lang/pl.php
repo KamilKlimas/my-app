@@ -193,7 +193,8 @@ return [
 
     'demo.breadcrumb' => 'Okruszki',
     'demo.rounds' => '{count, plural, one {# runda} few {# rundy} many {# rund} other {# rundy}}',
-    'demo.parsed_in' => 'przetworzono w {seconds} s',
+    'demo.score' => 'wynik {own}:{enemy}',
+    'demo.duration' => '{minutes, number} min',
     'demo.trainable' => 'Do wytrenowania',
     'demo.build_set' => 'Zbuduj zestaw treningowy ({count})',
     'demo.round_heading' => 'Runda {round}',

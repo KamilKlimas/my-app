@@ -14,7 +14,8 @@ use App\Model\Tracking;
 final class PdoDemoRepository implements DemoRepository
 {
     private const string SELECT = 'SELECT d.id, d.user_id, m.name AS map_name, d.file_path, d.status, d.progress,'
-        . ' d.error_code, d.played_at, d.uploaded_at, d.processed_at, d.tracked_steam_id, d.rounds_played'
+        . ' d.error_code, d.played_at, d.uploaded_at, d.processed_at, d.tracked_steam_id, d.rounds_played,'
+        . ' d.duration_seconds'
         . ' FROM demos d LEFT JOIN maps m ON m.id = d.map_id';
 
     public function __construct(private readonly \PDO $database)
@@ -105,6 +106,19 @@ final class PdoDemoRepository implements DemoRepository
         return array_map($this->mapPlayer(...), $statement->fetchAll());
     }
 
+    public function trackedPlayerFor(int $userId, int $demoId): ?DemoPlayer
+    {
+        $statement = $this->database->prepare(
+            'SELECT p.demo_id, p.steam_id, p.name, p.team_number, p.score_own, p.score_enemy'
+            . ' FROM v_tracked_players t JOIN demo_players p ON p.demo_id = t.demo_id AND p.steam_id = t.steam_id'
+            . ' WHERE t.demo_id = :demo_id AND t.user_id = :user_id',
+        );
+        $statement->execute(['demo_id' => $demoId, 'user_id' => $userId]);
+        $row = $statement->fetch();
+
+        return $row === false ? null : $this->mapPlayer($row);
+    }
+
     public function trackingFor(int $userId, int $demoId): ?Tracking
     {
         $statement = $this->database->prepare(
@@ -168,6 +182,7 @@ final class PdoDemoRepository implements DemoRepository
             $this->time($row['processed_at']),
             $row['tracked_steam_id'] === null ? null : SteamId::fromInput((string) $row['tracked_steam_id']),
             $row['rounds_played'] === null ? null : (int) $row['rounds_played'],
+            $row['duration_seconds'] === null ? null : (int) $row['duration_seconds'],
         );
     }
 

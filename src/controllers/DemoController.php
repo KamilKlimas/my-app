@@ -147,7 +147,8 @@ final class DemoController extends AppController
             'duels' => $duels,
             'trainableCount' => count(array_filter($duels, static fn (Duel $duel): bool => $duel->trainable)),
             'selectedDuel' => $selectedDuel,
-            'match' => ['mode' => 'Premier', 'rounds' => 23, 'parsedIn' => 48],
+            'trackedPlayer' => $this->duelService->trackedPlayerFor($user->id, $demo->id),
+            'durationMinutes' => $demo->durationSeconds === null ? null : (int) round($demo->durationSeconds / 60),
         ]);
     }
 }

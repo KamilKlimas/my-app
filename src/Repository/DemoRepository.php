@@ -32,6 +32,9 @@ interface DemoRepository
     /** @return list<DemoPlayer> empty when the demo is missing or not the user's */
     public function playersFor(int $userId, int $demoId): array;
 
+    /** null when the demo is missing, not the user's, not ready or nobody in it is tracked */
+    public function trackedPlayerFor(int $userId, int $demoId): ?DemoPlayer;
+
     /** null when the demo is missing, not the user's or not ready */
     public function trackingFor(int $userId, int $demoId): ?Tracking;
 

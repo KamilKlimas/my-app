@@ -107,6 +107,30 @@ final class DuelServiceTest extends TestCase
         $this->assertFalse($this->service->choosePlayer(10, 1, SteamId::fromInput(self::OTHER_PLAYER)));
     }
 
+    public function testTrackedPlayerForReturnsTheTrackedPlayerOfThatDemo(): void
+    {
+        $this->demos->addPlayer($this->player(1, self::PLAYER));
+        $this->demos->addPlayer($this->player(1, self::OTHER_PLAYER));
+        $this->demos->trackPlayer(1, self::OTHER_PLAYER);
+
+        $this->assertSame(self::OTHER_PLAYER, $this->service->trackedPlayerFor(10, 1)?->steamId->value);
+    }
+
+    public function testTrackedPlayerForDemoWithoutTrackedPlayerIsNull(): void
+    {
+        $this->demos->addPlayer($this->player(1, self::PLAYER));
+
+        $this->assertNull($this->service->trackedPlayerFor(10, 1));
+    }
+
+    public function testTrackedPlayerForAnotherUsersDemoIsNull(): void
+    {
+        $this->demos->addPlayer($this->player(4, self::PLAYER));
+        $this->demos->trackPlayer(4, self::PLAYER);
+
+        $this->assertNull($this->service->trackedPlayerFor(10, 4));
+    }
+
     public function testStatsCountReadyDemosAndSumAllPrimaryCodes(): void
     {
         $this->duels->setPrimaryCounts(10, [
@@ -144,7 +168,7 @@ final class DuelServiceTest extends TestCase
         $time = new \DateTimeImmutable('2026-12-01 20:00');
         $failed = $status === DemoStatus::Failed;
 
-        return new Demo($id, $userId, 'de_mirage', sprintf('demos/%032x.dem', $id), $status, $failed ? 50 : 100, $failed ? 'parse_error' : null, null, $time, $time, null, 24);
+        return new Demo($id, $userId, 'de_mirage', sprintf('demos/%032x.dem', $id), $status, $failed ? 50 : 100, $failed ? 'parse_error' : null, null, $time, $time, null, 24, 2_820);
     }
 
     private function duel(int $id, bool $trainable, int $demoId = 1): Duel

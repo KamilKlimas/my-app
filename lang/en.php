@@ -193,7 +193,8 @@ return [
 
     'demo.breadcrumb' => 'Breadcrumb',
     'demo.rounds' => '{count, plural, one {# round} other {# rounds}}',
-    'demo.parsed_in' => 'parsed in {seconds} s',
+    'demo.score' => 'score {own}:{enemy}',
+    'demo.duration' => '{minutes, number} min',
     'demo.trainable' => 'Trainable',
     'demo.build_set' => 'Build training set ({count})',
     'demo.round_heading' => 'Round {round}',

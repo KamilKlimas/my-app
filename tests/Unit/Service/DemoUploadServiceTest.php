@@ -193,7 +193,7 @@ final class DemoUploadServiceTest extends TestCase
     {
         $now = new \DateTimeImmutable();
 
-        return new Demo($id, 10, 'de_mirage', 'demos/' . str_repeat('c', 32) . '.dem', DemoStatus::Ready, 100, null, $now, $now, $now, null, 24);
+        return new Demo($id, 10, 'de_mirage', 'demos/' . str_repeat('c', 32) . '.dem', DemoStatus::Ready, 100, null, $now, $now, $now, null, 24, 2_820);
     }
 
     private function assertRejectedWith(string $code, UploadResult $result): void

@@ -128,7 +128,7 @@ final class DemoServiceTest extends TestCase
     {
         $time = new \DateTimeImmutable('2026-10-06 21:40');
         $repository = new InMemoryDemoRepository();
-        $repository->add(new Demo(7, 10, null, sprintf('demos/%032x.dem', 7), $status, $progress, $errorCode, null, $time, null, null, null));
+        $repository->add(new Demo(7, 10, null, sprintf('demos/%032x.dem', 7), $status, $progress, $errorCode, null, $time, null, null, null, null));
 
         return new DemoService($repository);
     }
@@ -147,6 +147,6 @@ final class DemoServiceTest extends TestCase
         $time = new \DateTimeImmutable('2026-10-06 21:40');
         $uploaded = $time->modify("+{$id} minutes");
 
-        return new Demo($id, $userId, $mapName, sprintf('demos/%032x.dem', $id), DemoStatus::Ready, 100, null, $time, $uploaded, $time, null, 24);
+        return new Demo($id, $userId, $mapName, sprintf('demos/%032x.dem', $id), DemoStatus::Ready, 100, null, $time, $uploaded, $time, null, 24, 2_820);
     }
 }

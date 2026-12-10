@@ -30,9 +30,15 @@ assert($demo->mapName !== null);
                 <?php else: ?>
                     &mdash;
                 <?php endif; ?>
-                &middot; <?= $e($match['mode']) ?>
-                &middot; <?= $e($t('demo.rounds', ['count' => (int) $match['rounds']])) ?>
-                &middot; <?= $e($t('demo.parsed_in', ['seconds' => (int) $match['parsedIn']])) ?>
+                <?php if ($demo->roundsPlayed !== null): ?>
+                    &middot; <?= $e($t('demo.rounds', ['count' => $demo->roundsPlayed])) ?>
+                <?php endif; ?>
+                <?php if ($trackedPlayer !== null): ?>
+                    &middot; <?= $e($t('demo.score', ['own' => $trackedPlayer->scoreOwn, 'enemy' => $trackedPlayer->scoreEnemy])) ?>
+                <?php endif; ?>
+                <?php if ($durationMinutes !== null): ?>
+                    &middot; <?= $e($t('demo.duration', ['minutes' => $durationMinutes])) ?>
+                <?php endif; ?>
             </p>
             <dl>
                 <div>

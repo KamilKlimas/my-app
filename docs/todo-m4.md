@@ -301,9 +301,12 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twins in `tests/Unit/Fixture/`. Explicit column lists, no `SELECT *`. Ownership is a condition in the SQL (`user_id = :user_id`), as in `PdoDemoRepository::findOwned`.
 
 ### T13. Models and enums
-- [ ] `App\Model\DiagnosisCode` (backed enum, six cases, `isTrainable()`), `Duel`, `DuelDiagnosis` (code, measured value, threshold, unit), `DemoPlayer`; all `final readonly`.
-- [ ] Extend `Demo` with `trackedSteamId`, `roundsPlayed` (update `PdoDemoRepository::mapRow` and the in-memory fixture).
-- **Done when:** `php -l` clean; a unit test proves `DiagnosisCode::tryFrom('nope')` is null and each case maps to its trainable flag.
+- [x] Done 2026-12-10 (`1ffa85a`): `DiagnosisCode` and `Side` (enums), `Position`, `ViewAngle`, `DuelContact` (the all-or-none contact fields as one `?DuelContact`), `DuelDiagnosis`, `Duel` (the whole `v_tracked_duels` row except owner, map and upload time), `DemoPlayer`;
+  Steam IDs are `SteamId` everywhere; `Demo` gets required `trackedSteamId` and `roundsPlayed`. PHPUnit 307 green; the tracked ID mapping checked in a rolled-back transaction.
+  Changed by the owner: `DiagnosisCode` has **no** `isTrainable()`; trainable, severity, threshold and unit come from `diagnosis_types` into `DuelDiagnosis` (one source, `architecture.md` → D9).
+- [x] `App\Model\DiagnosisCode` (backed enum, six cases, `isTrainable()`), `Duel`, `DuelDiagnosis` (code, measured value, threshold, unit), `DemoPlayer`; all `final readonly`.
+- [x] Extend `Demo` with `trackedSteamId`, `roundsPlayed` (update `PdoDemoRepository::mapRow` and the in-memory fixture).
+- **Done when:** `php -l` clean; a unit test proves `DiagnosisCode::tryFrom('nope')` is null and the cases equal the codes in the CHECK and the INSERT of migration 007.
 
 ### T14. `RadarProjection`  (pure, PHPUnit)
 - [ ] `App\Service\RadarProjection(float $posX, float $posY, float $scale)`; `project(worldX, worldY): array{x, y}` as fractions 0–1 of the image

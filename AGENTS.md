@@ -199,7 +199,8 @@ src/Http/                     App\Http\Query (typed $_GET access), Session (star
                               RequestSizeGuard (413 before the CSRF check)
 src/Database/                 App\Database\DatabaseConfig (DB_* variables, DSN), ConnectionFactory (PDO), ConnectionFailed,
                               MigrationPlan (pure choice of pending files), MigrationRunner; App\Environment (APP_ENV: dev|prod)
-src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum),
+src/Model/                    App\Model\*: User, Demo (readonly), Role (enum USER|ADMIN), DemoStatus (enum), Duel, DuelContact, DuelDiagnosis, DemoPlayer,
+                              Position, ViewAngle, DiagnosisCode and Side (enums; DiagnosisCode holds only the codes, the rest comes from diagnosis_types),
                               SteamId (SteamID64 or profile link → 17 digits; InvalidSteamId carries an error code); no SQL
 src/Repository/               App\Repository\*: UserRepository, DemoRepository (interfaces), PdoUserRepository, PdoDemoRepository; the only place with SQL
 src/Service/                  App\Service\*: AuthService (checks e-mail and password), AccountService (account settings), DemoService (a user's demos), DemoUploadService (upload rules), UploadResult (demo id or error code), DemoStorage (interface) and LocalDemoStorage (files under `storage/`); depend on repository interfaces

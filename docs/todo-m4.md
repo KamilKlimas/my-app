@@ -204,7 +204,8 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 ### T8b. Fixes from the review after T8  (2026-12-10)
 - [x] de_nuke has two radar levels: the overview file switches to `de_nuke_lower` below z = −495 (`verticalsections`). Decided 2026-12-10 (D10): the level is data on `maps`,
   each point gets its level from its own z, a hotspot is a (cell, level) pair, the canvas has a level switch. Built by the next three items and noted in T8a, T16, T22.
-- [ ] **[ASK]** Migration `012_add_map_levels.sql` (skill `db-change`): `maps` gets `lower_level_max_z DOUBLE PRECISION NULL` and `lower_radar_image_path TEXT NULL`
+- [x] Done 2026-12-10 (`6d01b0a`): applied on the existing volume and on an empty database; the CHECK rejects a lower image without a limit; in a rolled-back transaction z −750 gives level 1, −495 and −415 give 0.
+  **[ASK]** Migration `012_add_map_levels.sql` (skill `db-change`): `maps` gets `lower_level_max_z DOUBLE PRECISION NULL` and `lower_radar_image_path TEXT NULL`
   (a CHECK that the image path needs the limit), `UPDATE` de_nuke to −495, and `CREATE OR REPLACE VIEW v_death_hotspots` with a `level` column at the end
   (0 = default, 1 = lower; `death_z < lower_level_max_z`, so the view joins `maps`). Comments say where −495 comes from.
 - [ ] Seed: at least two de_nuke deaths of admin on the lower level (z about −750, under the upper-level cell of an existing death), so the split is visible without a real parse.

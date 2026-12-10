@@ -117,7 +117,10 @@ FROM (VALUES
     -- de_nuke, admin (CT in rounds 1-12, T from round 13)
     ('demos/00000000000000000000000000000004.dem', 3,  76561198000000201, 76561198000000211, 'CT', 20030,  20070,  600,  -700,  -415, -1.0, 170.0,  300,   -900, 'm4a1',          'ak47',          13.0, 30,   480,  false, 1),
     ('demos/00000000000000000000000000000004.dem', 8,  76561198000000201, 76561198000000212, 'CT', NULL,   55300,  620,  -720,  -415, NULL, NULL,   200,   -1000, 'm4a1',         'ak47',          NULL, NULL, NULL, false, 1),
-    ('demos/00000000000000000000000000000004.dem', 17, 76561198000000201, 76561198000000213, 'T',  118020, 118060, -400, -1500, -415, 0.0,  -30.0,  -700,  -1800, 'ak47',         'awp',           2.0,  0,    300,  false, 1)
+    ('demos/00000000000000000000000000000004.dem', 17, 76561198000000201, 76561198000000213, 'T',  118020, 118060, -400, -1500, -415, 0.0,  -30.0,  -700,  -1800, 'ak47',         'awp',           2.0,  0,    300,  false, 1),
+    -- de_nuke lower level (z below maps.lower_level_max_z): the same cell as round 3, a separate hotspot (D10)
+    ('demos/00000000000000000000000000000004.dem', 5,  76561198000000201, 76561198000000214, 'CT', 34050,  34090,  620,  -680,  -750, 1.0,  -160.0, 350,   -950, 'm4a1',          'ak47',          10.5, 25,   470,  false, 1),
+    ('demos/00000000000000000000000000000004.dem', 11, 76561198000000201, 76561198000000215, 'CT', 76040,  76080,  580,  -740,  -750, -0.5, -170.0, 300,   -1000, 'm4a1',         'ak47',          12.5, 40,   350,  false, 1)
 ) AS v (file_path, round_number, victim, killer, side, contact_tick, death_tick, death_x, death_y, z, pitch, yaw,
         killer_x, killer_y, victim_weapon, killer_weapon, offset_deg, speed, ttd_ms, flashed, enemies)
 JOIN demos dm ON dm.file_path = v.file_path
@@ -155,7 +158,10 @@ FROM (VALUES
     ('demos/00000000000000000000000000000002.dem', 76561198000000101, 125100, 'flashed',       NULL),
     ('demos/00000000000000000000000000000004.dem', 76561198000000201, 20070,  'crosshair_off', 13.0),
     ('demos/00000000000000000000000000000004.dem', 76561198000000201, 20070,  'slow_reaction', 480),
-    ('demos/00000000000000000000000000000004.dem', 76561198000000201, 55300,  'not_visible',   NULL)
+    ('demos/00000000000000000000000000000004.dem', 76561198000000201, 55300,  'not_visible',   NULL),
+    ('demos/00000000000000000000000000000004.dem', 76561198000000201, 34090,  'crosshair_off', 10.5),
+    ('demos/00000000000000000000000000000004.dem', 76561198000000201, 34090,  'slow_reaction', 470),
+    ('demos/00000000000000000000000000000004.dem', 76561198000000201, 76080,  'crosshair_off', 12.5)
 ) AS x (file_path, victim, death_tick, code, measured_value)
 JOIN demos dm          ON dm.file_path = x.file_path
 JOIN duels d           ON d.demo_id = dm.id AND d.victim_steam_id = x.victim AND d.death_tick = x.death_tick

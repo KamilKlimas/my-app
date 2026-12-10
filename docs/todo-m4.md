@@ -327,14 +327,20 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** green; `docker compose exec -T db psql` queries return the same numbers as the service on the seed.
 
 ### T16. `HotspotRepository`, `HotspotFilter`, `HotspotService`
-- [ ] `HotspotFilter` (value object): `map`, `days` (7|30|90|null), `issue` (`DiagnosisCode|null`), `side` (`CT|T|null`), built by `HotspotFilter::fromQuery(Query, list<string> ownedMaps)`; invalid values fall back to the default
+- [x] Done 2026-12-10 (`d63c95c`): decided with the owner: default period is all time (the seed is 64 days old), default map is the user's first map by name (an unknown one falls back to it, no map → empty report),
+  calibration comes from a new `MapRepository::findByName()` (`Map` also carries the image paths and the level limit for T21), one query returns every (cell, level) and the service takes the first `TABLE_LIMIT` (10) for the table,
+  so `countSpots` and `LIMIT` are gone and the radar gets all spots; the cause meters ignore the issue filter (`causeCounts()` has no issue parameter) and count undiagnosed deaths in the whole; the main issue is `mode()` (tie: first code by name, revisited in T24);
+  `HotspotFilter` lives in `Service/` and the repository takes plain `?int $days, ?DiagnosisCode, ?Side`, so `Repository` does not import a service class. `HotspotGrid::CELL_SIZE` (D7) now exists.
+  Not wired to the page yet (T20: issue options become `DiagnosisCode` values, side stays `both|ct|t`). Checked on the seed: every filter changes the counts, 30 days is empty, 90 days and all time give 10 on nightowl's de_mirage,
+  nightowl on de_nuke gets nothing, admin's de_nuke (2, −3) splits into level 0 and 1; equal to a hand-written `GROUP BY`. PHPUnit 363 green.
+- [x] `HotspotFilter` (value object): `map`, `days` (7|30|90|null), `issue` (`DiagnosisCode|null`), `side` (`CT|T|null`), built by `HotspotFilter::fromQuery(Query, list<string> ownedMaps)`; invalid values fall back to the default
   (current behaviour), a non-string value stays a 400 through `Query::string`.
-- [ ] `findSpots(userId, filter, limit)`: `SELECT cell_x, cell_y, count(*) AS deaths, mode() WITHIN GROUP (ORDER BY primary_code) AS main_issue, …
+- [x] `findSpots(userId, filter, limit)`: `SELECT cell_x, cell_y, count(*) AS deaths, mode() WITHIN GROUP (ORDER BY primary_code) AS main_issue, …
   FROM v_death_hotspots WHERE user_id = :u AND map_id = … [AND uploaded_at >= now() - make_interval(days => :d)] [AND primary_code = :i] [AND side = :s] GROUP BY cell_x, cell_y ORDER BY deaths DESC LIMIT :n`;
   optional WHERE parts come from a fixed list, never from user text. `findCauseShares(userId, filter)` for the meters; `countSpots` for "showing 4 of 12".
   D10: group by `cell_x, cell_y, level`, so a spot carries its level.
-- [ ] `HotspotService` turns cells into view data: cell centre → `RadarProjection` → x/y fractions; a spot label "Zone (cx, cy)" for now (named callouts need a table: later, M6 admin maps).
-- [ ] Tests: filter parsing (valid, invalid, default), service output from a fake repository, empty result.
+- [x] `HotspotService` turns cells into view data: cell centre → `RadarProjection` → x/y fractions; a spot label "Zone (cx, cy)" for now (named callouts need a table: later, M6 admin maps).
+- [x] Tests: filter parsing (valid, invalid, default), service output from a fake repository, empty result.
 - **Done when:** on the seed, each filter changes the counts and another user's data never appears.
 
 ### T17. Pattern query  (feeds "repeats N×" on the demo page, M5's "Train this spot" and the pattern check)
@@ -413,6 +419,9 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 ### T24. Pattern check on 10 own demos (roadmap exit criterion)
 - [ ] Upload 10 own demos. Query: share of tracked lost duels that fall into (map, cell, diagnosis) groups with 3 or more members. If below one third, change the pattern definition
   (bigger cells or no diagnosis) **before M5**. Record the numbers and the decision in `docs/` (e.g. `docs/pattern-check.md`).
+- [ ] Decide (through plan mode, with the owner) how a spot's main issue breaks ties. Since T16, `PdoHotspotRepository::findSpots()` uses `mode() WITHIN GROUP (ORDER BY primary_code)`,
+  so a tie goes to the alphabetically first code. On the seed this shows "crossfire 25%" on a 4-death spot where every death has a different cause, and `crosshair_off` beats `not_visible` on de_nuke (2, −3) level 0
+  although `not_visible` has the higher severity. Options: keep it, let the higher `diagnosis_types.severity` win, or show "mixed" when no code has a majority. Count how often ties happen on the 10 demos first.
 
 ### T25. Security check  (skill: `security-check`, restore it now)
 - [ ] Every read filters by `user_id` or ownership; another user's demo, duel and player ids give 404 (try by hand with the second demo account).

@@ -210,7 +210,7 @@ public/index.php → src/Routing.php → controller → service → repository i
   so "back" after logout does not show them.
 - Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: scenario generation,
   `.cfg` export, e-mail. Diagnosis is not a PHP service: it runs in the worker (D1), and PHP only reads the stored results.
-- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`, `DuelRepository` → `PdoDuelRepository`).
+- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`, `DuelRepository` → `PdoDuelRepository`, `HotspotRepository` → `PdoHotspotRepository`, `MapRepository` → `PdoMapRepository`).
   Services depend on the interface, so unit tests swap in an in-memory double and need no database.
   Rows are mapped to `readonly` models by hand, which keeps types explicit and works with `readonly` (unlike `FETCH_CLASS`).
 - Objects are wired by hand in `public/index.php`. No DI container, because it is easier to explain at the demo.
@@ -318,12 +318,12 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
 | `cron_runs` | job name, start, end, status, message | — |
 
-- Views (D4), three, all exist (migrations 010, 011 and 016, `level` added by 012); `PdoDuelRepository` and `PdoDemoRepository` read them (T15), `HotspotRepository` will in T16:
+- Views (D4), three, all exist (migrations 010, 011 and 016, `level` added by 012); `PdoDuelRepository` and `PdoDemoRepository` read them (T15), `PdoHotspotRepository` reads `v_death_hotspots` (T16):
   - `v_tracked_players` (016): one row per `ready` demo with its owner, the tracked Steam ID and `in_demo`. The only place that knows who "me" is: `COALESCE(demos.tracked_steam_id, users.steam_id)`.
     `DemoRepository::trackingFor()` reads it to tell "no Steam ID" from "Steam ID not in this demo" (the fallback form), so that answer and the duel list follow the same rule.
   - `v_tracked_duels`: the duels of the tracked player of each `ready` demo (`JOIN v_tracked_players`), with the demo's user, map and upload time. The duel list of one demo reads it (`PdoDuelRepository`, diagnoses joined in the same query).
   - `v_death_hotspots`: on top of it, **one row per duel** with grid cell (256 units, D7), side, upload date, trainable, primary diagnosis (highest severity) and map level (D10: 1 when `death_z < maps.lower_level_max_z`, else 0; a point exactly on the limit counts as upper, which the game file does not settle and real floor heights never hit). It is not pre-aggregated:
-    the repositories group it with `GROUP BY` and bound filters, because an aggregated view cannot be filtered by issue or period afterwards. It feeds the Hotspots page.
+    the repositories group it with `GROUP BY` and bound filters, because an aggregated view cannot be filtered by issue or period afterwards. It feeds the Hotspots page (`PdoHotspotRepository`, T16, rules in D12).
 - Transactions: claiming a demo from the queue (done, the worker; see Worker), and saving a training set with its items (planned).
 - Referential actions in use: `demos.user_id` CASCADE (deleting an account removes its demos), `demos.map_id` RESTRICT (a map that has demos cannot be deleted), `demo_players.demo_id` CASCADE,
   and `demos_tracked_player_fk` with `ON DELETE SET NULL (tracked_steam_id)`: the column list (PostgreSQL 15+) clears only the override; a plain SET NULL would also try to null `demos.id`.
@@ -467,6 +467,17 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
     nothing is filled in from neighbouring ticks, because an invented contact or speed would look like a measurement. `tick_gap` = no player has a row on that tick (a server hitch: `ks-vs-mana-m1-dust2.dem` lacks ticks 65583–65632, one of 117 duels skipped);
     `player_missing` = the tick exists without this player. There is no demo-level limit: a demo with most ticks missing becomes `ready` with most duels skipped, and the skipped list says why.
   - The SteamID64 range lives in three languages (migration 006, `SteamId`, `match.py`); `SteamIdRangeConsistencyTest` fails when they differ. The worker needs it to skip bots (ID 0) before the CHECK would refuse the whole save.
+- **D12. Hotspot filter and counting (T16, decided by the owner on 2026-12-10).**
+  - Defaults: the period is all time, because the seed demos were uploaded on 2026-10-07 and a 30- or 90-day default would hide them (90 days drops them on 2027-01-05, possibly before the demo);
+    the map is the user's first map by name, and a map the user has no demos on falls back to it, as other unknown filter values do (an old link still opens the page). No map at all gives an empty report.
+  - One query returns every (cell, level) of the filtered deaths, most deaths first with the cell as a fixed tie order; the service takes the first `HotspotService::TABLE_LIMIT` (10) for the table,
+    and the radar (T21) gets all of them. A map has at most a few hundred cells, so a separate `LIMIT` and a `countSpots` query would cost more than they save.
+  - The cause meters ignore the issue filter: with it they would always show 100 % of the chosen issue. Shares are of all filtered deaths, undiagnosed ones included, so they may add up to less than 100 %.
+    The rule sits in the type: `HotspotRepository::causeCounts()` has no issue parameter.
+  - A spot's main issue is `mode() WITHIN GROUP (ORDER BY primary_code)`: the most frequent primary diagnosis, NULLs skipped, a tie goes to the first code by name.
+    Known weakness: a 4-death spot with four different causes shows "crossfire 25 %", and a tie can put a lower severity first. T24 counts ties on real demos and decides (keep, severity wins, or "mixed").
+  - Calibration and the radar image paths come from `MapRepository::findByName()`; the hotspot SQL does not read `maps`. The repository takes plain `?int $days, ?DiagnosisCode, ?Side`
+    instead of `HotspotFilter`, so `App\Repository` never imports a service class. A spot's radar point is the centre of its cell (`HotspotGrid::centre()`, D7) projected by `RadarProjection`.
 
 ## Scheduled jobs *(planned)*
 

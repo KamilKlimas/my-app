@@ -114,7 +114,7 @@ final class AccessGuardTest extends TestCase
         $repository = new InMemoryUserRepository();
 
         if ($role !== null) {
-            $repository->add(new User(5, 'player@example.com', 'Player', 'hash', $role, Locale::Pl));
+            $repository->add(new User(5, 'player@example.com', 'Player', 'hash', $role, Locale::Pl, null));
             $this->sessionData = [CurrentUser::SESSION_KEY => 5];
         }
 

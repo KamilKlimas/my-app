@@ -19,7 +19,7 @@ final class CurrentUserTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->user = new User(5, 'player@example.com', 'Player', 'hash', Role::User, Locale::Pl);
+        $this->user = new User(5, 'player@example.com', 'Player', 'hash', Role::User, Locale::Pl, null);
         $this->repository = new InMemoryUserRepository();
         $this->repository->add($this->user);
     }

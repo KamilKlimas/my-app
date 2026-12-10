@@ -93,7 +93,7 @@ final class PdoUserRepository implements UserRepository
             (string) $row['password_hash'],
             Role::from((string) $row['role']),
             Locale::from((string) $row['locale']),
-            $row['steam_id'] === null ? null : (string) $row['steam_id'],
+            $row['steam_id'] === null ? null : SteamId::fromInput((string) $row['steam_id']),
         );
     }
 }

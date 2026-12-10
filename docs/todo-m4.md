@@ -216,9 +216,12 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - [x] Done 2026-12-10 (`6721cc0`): the Steam IDs are part of the accounts' `INSERT` (`ON CONFLICT DO NOTHING`), the `UPDATE` is gone; a cleared ID stays empty after a `php` restart.
   The dev seed puts the Steam IDs back on every `php` start (`UPDATE … WHERE steam_id IS NULL`): clearing the ID on `/account` to show the "no Steam ID" state lasts only until a restart.
   Either say so in the README or change the seed so it sets the IDs only once (for example only together with the demo rows).
-- [ ] Registration parses the Steam input twice: `validateRegistration()` discards the result and `register()` parses again under a "cannot throw" comment.
+- [x] Done 2026-12-10 (`32e5781`): `register()` parses the Steam input once and passes that value to `create()`; `validateRegistration()` checks only the four other fields.
+  Registration parses the Steam input twice: `validateRegistration()` discards the result and `register()` parses again under a "cannot throw" comment.
   Let the validation hand back the parsed `?SteamId`, so the second call and the comment go; add the missing blank line before that `try`.
-- [ ] `User::$steamId` has a default `= null`: a new repository or fixture that forgets to map it compiles and silently shows "no Steam ID". Remove the default and pass it everywhere.
+- [x] Done 2026-12-10: `User::$steamId` is a required `?SteamId`; `PdoUserRepository::mapRow()` rebuilds it with `SteamId::fromInput()` (the CHECK of 006 guarantees it passes),
+  the fixture passes it as is, every `new User(...)` in the tests names it; `/account` shows, clears and restores the ID against the real database.
+  `User::$steamId` has a default `= null`: a new repository or fixture that forgets to map it compiles and silently shows "no Steam ID". Remove the default and pass it everywhere.
   Consider `?SteamId` instead of `?string` in the model, so the user and the repository use one type.
 - [x] Docs: the header of this file said the next free migration number is 008 (fixed to 012).
 

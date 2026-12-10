@@ -27,6 +27,7 @@ final class AuthServiceTest extends TestCase
             password_hash('correct-password', PASSWORD_BCRYPT, ['cost' => 4]),
             Role::User,
             Locale::Pl,
+            null,
         );
         $this->repository = new InMemoryUserRepository();
         $this->repository->add($this->user);
@@ -58,7 +59,7 @@ final class AuthServiceTest extends TestCase
     public function testPasswordOfExactly72BytesReturnsUser(): void
     {
         $password = str_repeat('a', 72);
-        $user = new User(2, 'long@example.com', 'Long', password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), Role::User, Locale::Pl);
+        $user = new User(2, 'long@example.com', 'Long', password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), Role::User, Locale::Pl, null);
         $repository = new InMemoryUserRepository();
         $repository->add($user);
 
@@ -68,7 +69,7 @@ final class AuthServiceTest extends TestCase
     public function testPasswordLongerThan72BytesReturnsNullEvenWithMatchingPrefix(): void
     {
         $password = str_repeat('a', 72);
-        $user = new User(2, 'long@example.com', 'Long', password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), Role::User, Locale::Pl);
+        $user = new User(2, 'long@example.com', 'Long', password_hash($password, PASSWORD_BCRYPT, ['cost' => 4]), Role::User, Locale::Pl, null);
         $repository = new InMemoryUserRepository();
         $repository->add($user);
 
@@ -164,7 +165,7 @@ final class AuthServiceTest extends TestCase
     {
         $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', '76561198000000001', Locale::En);
 
-        $this->assertSame('76561198000000001', $this->repository->findByEmail('new@example.com')?->steamId);
+        $this->assertSame('76561198000000001', $this->repository->findByEmail('new@example.com')?->steamId?->value);
     }
 
     public function testRegistrationWithProfileLinkStoresTheSeventeenDigits(): void
@@ -172,7 +173,7 @@ final class AuthServiceTest extends TestCase
         $link = 'https://steamcommunity.com/profiles/76561198000000001/';
         $this->authService->register('new@example.com', 'NewPlayer', 'secret-pass', 'secret-pass', $link, Locale::En);
 
-        $this->assertSame('76561198000000001', $this->repository->findByEmail('new@example.com')?->steamId);
+        $this->assertSame('76561198000000001', $this->repository->findByEmail('new@example.com')?->steamId?->value);
     }
 
     public function testRegistrationWithEmptySteamFieldStoresNoSteamId(): void

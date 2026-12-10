@@ -23,7 +23,7 @@ final class AccountController extends AppController
     public function show(): void
     {
         $saved = (new Query($_GET))->string('saved', '') === '1';
-        $this->renderForm($this->user()->steamId ?? '', null, $saved ? 'account.saved' : null);
+        $this->renderForm($this->user()->steamId?->value ?? '', null, $saved ? 'account.saved' : null);
     }
 
     public function changeSteamId(): void

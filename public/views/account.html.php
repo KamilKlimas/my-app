@@ -12,7 +12,7 @@
             <p>
                 <?= $e($t('account.steam.current')) ?>
                 <?php if ($user->steamId !== null): ?>
-                    <code><?= $e($user->steamId) ?></code>
+                    <code><?= $e($user->steamId->value) ?></code>
                 <?php else: ?>
                     <?= $e($t('account.steam.none')) ?>
                 <?php endif; ?>

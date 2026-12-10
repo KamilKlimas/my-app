@@ -15,7 +15,7 @@ final readonly class User
         public string $passwordHash,
         public Role $role,
         public Locale $locale,
-        public ?string $steamId = null,
+        public ?SteamId $steamId,
     ) {
     }
 }

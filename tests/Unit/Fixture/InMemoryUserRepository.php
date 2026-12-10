@@ -54,7 +54,7 @@ final class InMemoryUserRepository implements UserRepository
         }
 
         $id = count($this->usersByEmail) + 1;
-        $this->add(new User($id, $email, $name, $passwordHash, $role, $locale, $steamId?->value));
+        $this->add(new User($id, $email, $name, $passwordHash, $role, $locale, $steamId));
     }
 
     public function updateLocale(int $id, Locale $locale): void
@@ -85,7 +85,7 @@ final class InMemoryUserRepository implements UserRepository
                     $user->passwordHash,
                     $user->role,
                     $user->locale,
-                    $steamId?->value,
+                    $steamId,
                 );
             }
         }

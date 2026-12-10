@@ -177,7 +177,7 @@ final class RoutingTest extends TestCase
 
     public function testLoggedInUserReachesUserRoute(): void
     {
-        $this->users->add(new User(5, 'player@example.com', 'Player', 'hash', Role::User, Locale::Pl));
+        $this->users->add(new User(5, 'player@example.com', 'Player', 'hash', Role::User, Locale::Pl, null));
         $this->sessionData[CurrentUser::SESSION_KEY] = 5;
         $this->routing->get('/demos', SpyController::class, 'index', Access::User);
 

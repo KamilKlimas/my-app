@@ -62,10 +62,13 @@ sequenceDiagram
   and nothing takes such rows until the requeue job (M6, see Scheduled jobs); by hand, `UPDATE demos SET status = 'pending', progress = 0 WHERE id = ... AND status = 'processing'`
   (a `failed` row also needs `error_code = NULL, processed_at = NULL`, or the CHECKs refuse it).
 - Polling every 3 s (`POLL_SECONDS`) instead of `LISTEN/NOTIFY`: simpler, and a 3 s delay is invisible next to the page's own 3 s poll. NOTIFY is a possible improvement.
-  SIGTERM sets a flag: the worker finishes the demo it holds and exits (`stop_grace_period: 30s` in production).
+  SIGTERM sets a flag: the worker finishes the demo it holds and exits (`stop_grace_period: 60s` in production).
 - It uses the same database user as `php` (an explicit list of `DB_*`). A separate role limited to `demos` and `maps` would be least privilege but needs a second secret and a role migration; out of scope for M3.
-- Resources: the header parse reads no bulk of the file, about 45 MB peak whatever the demo size, so production has `mem_limit: 256m`. Parsing the events in M4 is a different scale (reference: about twice the file size, up to about 1.4 GiB):
-  raise `mem_limit` and `stop_grace_period`, and cap the number of workers. The runtime image is about 890 MB (`demoparser2` pulls in pandas, polars and pyarrow).
+- Resources (measured in T12, 2026-12-10, `DemoReader.read_duels` in the worker image, one CPU, `--memory` equal to `--memory-swap`): the biggest demo the upload accepts (297 MiB, 19 rounds, 128 duels)
+  takes 21 s and peaks at 770 MiB RSS (293 MiB: 20.5 s, 733 MiB). RSS includes the demo file the parser maps into memory, which the kernel can drop and read again, so the parse still passes at `512m` (28 s)
+  and is killed at `384m`. Production therefore has `mem_limit: 1g` (about twice the kill point) and `memswap_limit: 1g` (a hard kill instead of swapping, which Docker allows by default on a host with swap),
+  `stop_grace_period: 60s` (about three times the longest parse, so `docker compose stop` does not leave a demo `processing`) and at most two workers (each up to 1 GiB). The development stack has no limit: Docker Desktop's VM bounds it.
+  The runtime image is about 890 MB (`demoparser2` pulls in pandas, polars and pyarrow).
 - `HeaderReader` checks the magic and that the file-info offset (int32 right after it) lies inside the file; a demo cut only in its last few bytes still passes, because the header is intact. A demo cut earlier fails this check (`parse_error`), before the full parse: `demoparser2` itself would read such a prefix without an error and return only the rounds in it.
 - Known gap: the worker does not wait for `php`, so it may start before the migrations; a missing table only causes a reconnect, but a demo claimed before migration 005 could not be marked `unknown_map`.
   The fix is a healthcheck on `php` plus `depends_on` (not done).
@@ -469,5 +472,4 @@ Each run is logged in `cron_runs`.
 ## Open technical questions
 
 - **`bot_place` accuracy and height offset:** checked in CS2 on de_mirage (2026-11-12): works, no correction needed. Bot feet vs target height: crate 0.1, plank on a crate 0.1, flat ground 1.5, stairs 3.7 units (the hull rests on the higher step). Horizontally the bot lands under the crosshair; the theoretical error is about 3 units, because pitch stops at 89°. Open: which way the placed bot faces. `setpos_player` and `ent_setang` exist but were not needed. `getpos` inside the same `.cfg` still prints the old position, so measure by hand afterwards.
-- **Worker memory for full parsing:** the M3 worker needs about 45 MB; the M4 parse was measured at 552 MiB on a normal demo and 731 MiB on the biggest one (Parser facts, 3). Still open: setting `mem_limit`, the worker count and `stop_grace_period` from those numbers (T12).
 - **Writing into the CS2 folder:** Chrome may block writing to the Steam folder; the fallback is a normal download.

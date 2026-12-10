@@ -58,8 +58,9 @@ services:
       target: runtime
     restart: unless-stopped
     group_add: ["82"]
-    mem_limit: 256m
-    stop_grace_period: 30s
+    mem_limit: 1g
+    memswap_limit: 1g
+    stop_grace_period: 60s
     environment:
       DB_HOST: db
       DB_PORT: "5432"

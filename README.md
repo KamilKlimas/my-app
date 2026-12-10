@@ -149,12 +149,15 @@ Mapy `de_ancient`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage` i `de_nuke
 `APP_ENV=dev`; na produkcji ich nie ma. Pierwszego ADMIN-a na serwerze tworzysz ręcznie: zarejestruj konto przez `/register`,
 potem `UPDATE users SET role = 'ADMIN' WHERE LOWER(email) = LOWER('<e-mail>');` w `psql`. Konta demo na dev:
 
-| E-mail                 | Hasło      | Rola  |
-|------------------------|------------|-------|
-| `nightowl@example.com` | `demo1234` | USER  |
-| `admin@example.com`    | `demo1234` | ADMIN |
+| E-mail                 | Hasło      | Rola  | Steam ID (zmyślone)  |
+|------------------------|------------|-------|----------------------|
+| `nightowl@example.com` | `demo1234` | USER  | `76561198000000101`  |
+| `admin@example.com`    | `demo1234` | ADMIN | `76561198000000201`  |
 
 Hasło jest publiczne, więc służy tylko do demo. W bazie leży wyłącznie jego hash.
+Seed dodaje też graczy i około 20 przegranych pojedynków z diagnozami do gotowych dem (de_mirage i de_inferno nightowla, de_nuke admina),
+żeby widoki `v_tracked_duels` i `v_death_hotspots` miały dane bez prawdziwego parsowania. Steam ID ustawia tylko, gdy konto go nie ma,
+więc po wyczyszczeniu go na `/account` następny start `php` wpisze je znowu (tylko na dev).
 
 Szybki sprawdzian po starcie: zaloguj się kontem demo na http://localhost:8080, wgraj plik `.dem` na `/demos`; wiersz pojawi się jako „W kolejce” i po chwili zmieni się na „Gotowe” z nazwą mapy.
 Demo weź własne (z folderu `game/csgo/replays` w CS2) albo mecz z HLTV. Plik `tests/Unit/Fixture/valid.dem` przechodzi kontrole uploadu, ale kończy jako „Błąd” (`parse_error`), więc pokazuje ścieżkę porażki.
@@ -213,7 +216,7 @@ Pełne konwencje i zasady dla agentów AI: [AGENTS.md](AGENTS.md).
 ├── compose.production.yaml # stos produkcyjny: Caddy, nginx, PHP, worker, baza
 ├── database/
 │   ├── migrations/         # NNN_*.sql: schemat i dane referencyjne (mapy)
-│   └── seeds/              # demo_accounts.sql: konta i kilka dem (ready/failed), tylko APP_ENV=dev
+│   └── seeds/              # demo_accounts.sql: konta ze Steam ID, kilka dem (ready/failed), gracze i pojedynki, tylko APP_ENV=dev
 ├── docker/
 │   ├── caddy/              # Caddyfile: HTTPS i limit rozmiaru ciała (produkcja)
 │   ├── db/                 # obraz PostgreSQL

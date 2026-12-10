@@ -175,6 +175,26 @@ assert($demo->mapName !== null);
                 </form>
             <?php endif; ?>
         </section>
+
+        <?php if ($skippedTotal > 0): ?>
+            <details>
+                <summary><?= $e($t('demo.skipped.summary', ['count' => (int) $skippedTotal])) ?></summary>
+                <p><?= $e($t('demo.skipped.lead')) ?></p>
+                <?php if ($skippedOwn === []): ?>
+                    <p><?= $e($t('demo.skipped.none_yours')) ?></p>
+                <?php else: ?>
+                    <ul>
+                        <?php foreach ($skippedOwn as $skippedDuel): ?>
+                            <li><?= $e($t('demo.skipped.item', [
+                                'round' => $skippedDuel->roundNumber,
+                                'reason' => $t('skipped.reason.' . $skippedDuel->reason->value),
+                                'tick' => $skippedDuel->missingTick,
+                            ])) ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </details>
+        <?php endif; ?>
     </main>
 
 <?php require __DIR__ . '/partials/footer.html.php'; ?>

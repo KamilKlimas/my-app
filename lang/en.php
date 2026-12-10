@@ -221,6 +221,12 @@ return [
     'demo.player.label' => 'Player',
     'demo.player.submit' => 'Show my duels',
     'demo.no_duels' => 'No lost duels of yours in this demo.',
+    'demo.skipped.summary' => '{count, plural, one {# lost duel} other {# lost duels}} could not be measured',
+    'demo.skipped.lead' => 'The recording has no data on a tick these duels needed, so they have no diagnosis and are not in the list above. The count covers all players.',
+    'demo.skipped.item' => 'Round {round}: {reason} (first missing tick {tick, number, ::group-off})',
+    'demo.skipped.none_yours' => 'None of them are yours.',
+    'skipped.reason.tick_gap' => 'the recording skips this tick',
+    'skipped.reason.player_missing' => 'you are missing on this tick',
 
     'hotspots.lead' => 'Where you lose duels most often, across all your demos.',
     'hotspots.filters' => 'Filters',

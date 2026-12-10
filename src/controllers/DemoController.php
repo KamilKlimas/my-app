@@ -14,6 +14,7 @@ use App\Model\Demo;
 use App\Model\DemoStatus;
 use App\Model\Duel;
 use App\Model\InvalidSteamId;
+use App\Model\SkippedDuel;
 use App\Model\SteamId;
 use App\Model\Tracking;
 use App\Model\User;
@@ -159,6 +160,7 @@ final class DemoController extends AppController
         }
 
         $tracking = $this->duelService->trackingFor($user->id, $demo->id);
+        $skipped = $this->duelService->skippedFor($user->id, $demo->id);
 
         $this->view->render('demo', [
             'pageTitle' => 'demo.title',
@@ -171,7 +173,9 @@ final class DemoController extends AppController
             'duels' => $duels,
             'trainableCount' => count(array_filter($duels, static fn (Duel $duel): bool => $duel->trainable)),
             'selectedDuel' => $selectedDuel,
-            'repeats' => $this->duelService->repeatsFor($user->id, $demo->id),
+            'skippedOwn' => array_values(array_filter($skipped, static fn (SkippedDuel $duel): bool => $duel->tracked)),
+            'skippedTotal' => count($skipped),
+            'repeats' =>$this->duelService->repeatsFor($user->id, $demo->id),
             'repeatDays' => PatternRepository::WINDOW_DAYS,
             'trackedPlayer' => $this->duelService->trackedPlayerFor($user->id, $demo->id),
             'durationMinutes' => $demo->durationSeconds === null ? null : (int) round($demo->durationSeconds / 60),

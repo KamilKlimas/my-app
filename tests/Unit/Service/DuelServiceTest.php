@@ -11,6 +11,8 @@ use App\Model\DiagnosisCode;
 use App\Model\Duel;
 use App\Model\Position;
 use App\Model\Side;
+use App\Model\SkippedDuel;
+use App\Model\SkipReason;
 use App\Model\SteamId;
 use App\Model\Tracking;
 use App\Service\DuelService;
@@ -80,6 +82,24 @@ final class DuelServiceTest extends TestCase
         $this->duels->add(10, $this->duel(2, true, 2));
 
         $this->assertSame([1], array_map(static fn (Duel $duel): int => $duel->id, $this->service->duelsFor(10, 1)));
+    }
+
+    public function testSkippedForReturnsSkippedDuelsOfThatDemoWithTheTrackedFlag(): void
+    {
+        $own = new SkippedDuel(21, 148060, SkipReason::TickGap, 147990, true);
+        $teammate = new SkippedDuel(21, 148200, SkipReason::PlayerMissing, 148130, false);
+        $this->duels->addSkipped(10, 1, $own);
+        $this->duels->addSkipped(10, 1, $teammate);
+        $this->duels->addSkipped(10, 2, new SkippedDuel(3, 9000, SkipReason::TickGap, 8990, true));
+
+        $this->assertSame([$own, $teammate], $this->service->skippedFor(10, 1));
+    }
+
+    public function testSkippedForAnotherUsersDemoIsEmpty(): void
+    {
+        $this->duels->addSkipped(20, 4, new SkippedDuel(3, 9000, SkipReason::TickGap, 8990, true));
+
+        $this->assertSame([], $this->service->skippedFor(10, 4));
     }
 
     public function testTrackingForPassesTheRepositoryAnswerThrough(): void

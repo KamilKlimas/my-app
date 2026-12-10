@@ -158,3 +158,15 @@ JOIN demos dm          ON dm.file_path = x.file_path
 JOIN duels d           ON d.demo_id = dm.id AND d.victim_steam_id = x.victim AND d.death_tick = x.death_tick
 JOIN diagnosis_types t ON t.code = x.code
 ON CONFLICT (duel_id, diagnosis_type_id) DO NOTHING;
+
+-- Lost duels the worker could not measure (D11): two of nightowl's on de_mirage and one of a teammate,
+-- so the demo page's skipped-duels panel shows both reasons and a total larger than the own list.
+INSERT INTO skipped_duels (demo_id, round_number, victim_steam_id, killer_steam_id, death_tick, reason, missing_tick)
+SELECT dm.id, s.round_number, s.victim, s.killer, s.death_tick, s.reason, s.missing_tick
+FROM (VALUES
+    ('demos/00000000000000000000000000000001.dem', 21, 76561198000000101, 76561198000000114, 148060, 'tick_gap',       147990),
+    ('demos/00000000000000000000000000000001.dem', 25, 76561198000000101, 76561198000000111, 175540, 'player_missing', 175480),
+    ('demos/00000000000000000000000000000001.dem', 21, 76561198000000102, 76561198000000115, 148200, 'tick_gap',       148130)
+) AS s (file_path, round_number, victim, killer, death_tick, reason, missing_tick)
+JOIN demos dm ON dm.file_path = s.file_path
+ON CONFLICT (demo_id, victim_steam_id, death_tick) DO NOTHING;

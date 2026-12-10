@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Model\DemoPlayer;
 use App\Model\Duel;
 use App\Model\DuelStats;
+use App\Model\SkippedDuel;
 use App\Model\SteamId;
 use App\Model\Tracking;
 use App\Repository\DemoRepository;
@@ -28,6 +29,12 @@ final class DuelService
     public function duelsFor(int $userId, int $demoId): array
     {
         return $this->duels->findForDemo($userId, $demoId);
+    }
+
+    /** @return list<SkippedDuel> */
+    public function skippedFor(int $userId, int $demoId): array
+    {
+        return $this->duels->skippedForDemo($userId, $demoId);
     }
 
     /** @return array<int, int> duel id => repeats, only duels that repeat at least MIN_REPEATS times */

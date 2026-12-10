@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Fixture;
 
 use App\Model\Duel;
+use App\Model\SkippedDuel;
 use App\Repository\DuelRepository;
 
 final class InMemoryDuelRepository implements DuelRepository
@@ -15,9 +16,17 @@ final class InMemoryDuelRepository implements DuelRepository
     /** @var array<int, list<array{code: ?string, lost: int, trainable: int}>> */
     private array $primaryCounts = [];
 
+    /** @var list<array{userId: int, demoId: int, duel: SkippedDuel}> */
+    private array $skipped = [];
+
     public function add(int $userId, Duel $duel): void
     {
         $this->duels[] = ['userId' => $userId, 'duel' => $duel];
+    }
+
+    public function addSkipped(int $userId, int $demoId, SkippedDuel $duel): void
+    {
+        $this->skipped[] = ['userId' => $userId, 'demoId' => $demoId, 'duel' => $duel];
     }
 
     /** @param list<array{code: ?string, lost: int, trainable: int}> $rows */
@@ -45,6 +54,16 @@ final class InMemoryDuelRepository implements DuelRepository
         }
 
         return null;
+    }
+
+    public function skippedForDemo(int $userId, int $demoId): array
+    {
+        $own = array_filter(
+            $this->skipped,
+            static fn (array $entry): bool => $entry['userId'] === $userId && $entry['demoId'] === $demoId,
+        );
+
+        return array_values(array_map(static fn (array $entry): SkippedDuel => $entry['duel'], $own));
     }
 
     public function primaryCountsForUser(int $userId): array

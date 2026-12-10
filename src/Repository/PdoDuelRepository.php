@@ -10,6 +10,8 @@ use App\Model\DuelContact;
 use App\Model\DuelDiagnosis;
 use App\Model\Position;
 use App\Model\Side;
+use App\Model\SkippedDuel;
+use App\Model\SkipReason;
 use App\Model\SteamId;
 use App\Model\ViewAngle;
 
@@ -46,6 +48,30 @@ final class PdoDuelRepository implements DuelRepository
         $statement->execute(['user_id' => $userId, 'id' => $duelId]);
 
         return $this->mapRows($statement->fetchAll())[0] ?? null;
+    }
+
+    public function skippedForDemo(int $userId, int $demoId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT s.round_number, s.death_tick, s.reason, s.missing_tick,'
+            . ' COALESCE(s.victim_steam_id = tp.steam_id, false) AS tracked'
+            . ' FROM skipped_duels s'
+            . ' JOIN v_tracked_players tp ON tp.demo_id = s.demo_id'
+            . ' WHERE tp.user_id = :user_id AND s.demo_id = :demo_id'
+            . ' ORDER BY s.round_number, s.death_tick',
+        );
+        $statement->execute(['user_id' => $userId, 'demo_id' => $demoId]);
+
+        return array_map(
+            static fn (array $row): SkippedDuel => new SkippedDuel(
+                (int) $row['round_number'],
+                (int) $row['death_tick'],
+                SkipReason::from((string) $row['reason']),
+                (int) $row['missing_tick'],
+                (bool) $row['tracked'],
+            ),
+            $statement->fetchAll(),
+        );
     }
 
     public function primaryCountsForUser(int $userId): array

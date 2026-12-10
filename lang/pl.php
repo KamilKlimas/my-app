@@ -221,6 +221,12 @@ return [
     'demo.player.label' => 'Gracz',
     'demo.player.submit' => 'Pokaż moje pojedynki',
     'demo.no_duels' => 'W tym demie nie masz przegranych pojedynków.',
+    'demo.skipped.summary' => '{count, plural, one {# przegranego pojedynku} few {# przegranych pojedynków} many {# przegranych pojedynków} other {# przegranego pojedynku}} nie dało się zmierzyć',
+    'demo.skipped.lead' => 'Nagranie nie ma danych z ticka, którego potrzebowały te pojedynki, więc nie mają diagnozy i nie ma ich na liście wyżej. Liczba obejmuje wszystkich graczy.',
+    'demo.skipped.item' => 'Runda {round}: {reason} (pierwszy brakujący tick {tick, number, ::group-off})',
+    'demo.skipped.none_yours' => 'Żaden z nich nie jest twój.',
+    'skipped.reason.tick_gap' => 'nagranie pomija ten tick',
+    'skipped.reason.player_missing' => 'na tym ticku brakuje twoich danych',
 
     'hotspots.lead' => 'Gdzie najczęściej przegrywasz pojedynki, ze wszystkich Twoich dem.',
     'hotspots.filters' => 'Filtry',

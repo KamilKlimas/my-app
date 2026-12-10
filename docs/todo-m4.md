@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **013**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **014**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -193,12 +193,15 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when:** `SELECT user_id, map_id, cell_x, cell_y, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` returns plausible clusters; the view is something you can read aloud at the demo (criterion 25).
 
 ### T8a. Bundle the six radar images  (D6; the migration is **[ASK]**)
-- [ ] The canvas radar (T22) needs a map image in M4, but the admin upload is M6 (criterion 34), so for now the images ship with the repo:
+- [x] Done 2026-12-10: seven lossless WebP files (native 1024 × 1024, 504 KiB together) extracted from `pak01_dir.vpk` on this machine with the Source 2 Viewer CLI 21.2 (scratchpad, not in the repo);
+  `013` applied on the existing volume and on an empty database; all seven served with 200 `image/webp`, a missing one 404. Calibration: the spawn entities of every map land in the spawn zones drawn on the radar
+  (the overview icon fractions are off by up to 168 px on de_anubis, so they are not a reference; `architecture.md` → D6).
+- [x] The canvas radar (T22) needs a map image in M4, but the admin upload is M6 (criterion 34), so for now the images ship with the repo:
   `public/images/radars/de_ancient.webp`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage`, `de_nuke` (WebP, **1024 × 1024**, the radar from the game's overview files, used for this coursework; say so in the README).
-- [ ] Migration `013_set_radar_images.sql`: `UPDATE maps SET radar_image_path = 'images/radars/<name>.webp' WHERE name = '<name>'` for the six maps (path relative to `public/`, no leading slash;
+- [x] Migration `013_set_radar_images.sql`: `UPDATE maps SET radar_image_path = 'images/radars/<name>.webp' WHERE name = '<name>'` for the six maps (path relative to `public/`, no leading slash;
   M6's admin upload may store its files elsewhere, so keep the column's meaning "relative to `public/`" in a `COMMENT`).
   D10: a seventh image `de_nuke_lower.webp`, and the same migration sets `maps.lower_radar_image_path` for de_nuke.
-- [ ] Check each image against its calibration (`pos_x`, `pos_y`, `scale`, formula in T14) with one known in-game position (for example a bombsite marker) before trusting it; a wrong value needs a new migration.
+- [x] Check each image against its calibration (`pos_x`, `pos_y`, `scale`, formula in T14) with one known in-game position (for example a bombsite marker) before trusting it; a wrong value needs a new migration.
 - **Done when:** `SELECT name, radar_image_path FROM maps` shows six paths, each file is served by nginx (`curl -I /images/radars/de_mirage.webp` → 200), and a known spot lands where it should.
 
 ### T8b. Fixes from the review after T8  (2026-12-10)

@@ -321,7 +321,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
   `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 
@@ -414,7 +414,9 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
 - **D4. Two views**, `v_tracked_duels` and `v_death_hotspots` (see Data model). Each layer is short enough to read aloud at the demo; grouping and filters stay in the repositories.
 - **D5. The period filter uses `demos.uploaded_at`**, because `played_at` is always NULL (a CS2 header has no date). The label says "uploaded in the last N days", so it is honest.
 - **D6. The radar is a `<canvas>` drawn by `public/js/radar.js`**, fed through `api.js` by `GET /api/duels/{id}` and `GET /api/hotspots`. PHP converts world positions to fractions 0–1 of the image (`RadarProjection`), so the canvas size is free.
-  The duel list and the spots table stay server-rendered: they are the text alternative and work without JS. The six radar images ship with the repo in M4; the admin upload (M6) replaces them.
+  The duel list and the spots table stay server-rendered: they are the text alternative and work without JS. The six radar images (and de_nuke's lower level) ship with the repo in M4 as lossless WebP 1024 × 1024, extracted from the game's `pak01_dir.vpk` with the Source 2 Viewer CLI; the admin upload (M6) replaces them.
+  Calibration check (2026-12-10): the spawn entities of each map (`maps/<map>.vpk`, `default_ents`) projected with `pos_x`, `pos_y`, `scale` land inside the spawn zones drawn on the radar on all six maps.
+  The loading-screen icon fractions in the overview files (`CTSpawn_x` …) are not a reference: on de_anubis they miss by up to 168 px, on de_ancient the CT icon by 74 px, while the projected spawns sit in the drawn zones.
 - **D7. Grid cell: 256 world units**, one constant in PHP (`HotspotGrid::CELL_SIZE`) and the same literal with a comment in the view. The pattern check on 10 demos (T24) decides whether it changes.
 - **D8. Demo page facts.** The game mode and "parsed in N s" are dropped (the header carries neither). The page shows rounds, score and the match duration, which the worker computes as
   `(last round_end tick − round_announce_match_start tick) / 64` (Parser facts, 4: the header has no playback ticks and there is no `round_start` event). "Repeats N×" comes from the pattern query; the training-set button stays disabled until M5.

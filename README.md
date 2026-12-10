@@ -145,7 +145,9 @@ bez `down -v`. Każdy plik idzie w osobnej transakcji razem z wpisem w `schema_m
 Ręcznie: `docker compose exec -T php php bin/migrate.php`.
 
 Mapy `de_ancient`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage` i `de_nuke` z kalibracją radaru to zwykła migracja
-(`003_seed_maps.sql`), więc są wszędzie. Dwa konta demo (`database/seeds/demo_accounts.sql`) runner ładuje tylko przy
+(`003_seed_maps.sql`), więc są wszędzie. Obrazy radarów (`public/images/radars/`, siedem plików WebP 1024×1024, w tym dolny poziom de_nuke)
+to radary z plików gry CS2 (`panorama/images/overheadmaps/<mapa>_radar_psd` w `pak01_dir.vpk`), użyte tylko na potrzeby tego projektu na studia;
+migracja `013_set_radar_images.sql` wpisuje ich ścieżki do `maps`. Dwa konta demo (`database/seeds/demo_accounts.sql`) runner ładuje tylko przy
 `APP_ENV=dev`; na produkcji ich nie ma. Pierwszego ADMIN-a na serwerze tworzysz ręcznie: zarejestruj konto przez `/register`,
 potem `UPDATE users SET role = 'ADMIN' WHERE LOWER(email) = LOWER('<e-mail>');` w `psql`. Konta demo na dev:
 

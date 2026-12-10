@@ -58,7 +58,7 @@ Rules run in the worker (`worker/duellab_worker/diagnosis.py`), one small functi
 |-----------------|-------------------------------------------------|-----------------------|-----------|
 | `crosshair_off` | crosshair offset at first contact ≥ threshold   | 8°                    | yes |
 | `moving_shot`   | fired above the speed threshold                 | 100 u/s               | yes |
-| `slow_reaction` | time to damage ≥ threshold                      | 400 ms                | yes |
+| `slow_reaction` | time to damage ≥ threshold; never hit: contact → death time (a lower bound) ≥ threshold | 400 ms                | yes |
 | `flashed`       | blind at the moment of death                    | —                     | no: a utility problem, explained in the UI |
 | `not_visible`   | the killer was never visible before the death   | —                     | no: positioning, shown on the map only |
 | `crossfire`     | ≥ threshold enemies the player could see hit them with gunfire within 1 s | 2 enemies | no: positioning (two angles at once), shown on the map |

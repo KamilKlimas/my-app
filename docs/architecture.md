@@ -430,6 +430,8 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   **`crossfire` (changed by the owner on 2026-12-04):** counts only enemies who hit the player with gunfire (no grenades or fire) while the player had them in sight (`approximate_spotted_by`, D3),
   so a T-side peek into two defenders still counts but spam through a smoke does not; the 1 s window is part of the rule, a named constant in `diagnosis.py`. It is **not trainable**
   (a decision about where to peek, not aim), so it shows on the duel list and the Hotspots page but has no scenario. Checked in T9: of 5 kills through smoke (`thrusmoke`) on a de_dust2 demo, 4 had the killer never visible and the fifth was seen before the smoke, so a smoke clears the flag.
+  **`slow_reaction` without a hit (owner, 2026-12-10):** when the victim saw the killer but never damaged them, the reaction time is measured from first contact to the death, a lower bound;
+  at or above the threshold it is `slow_reaction` with that value, below it the victim had no time and gets no diagnosis.
   One global set, not adapted to the player's skill: that needs data from many players; a per-user or per-tier table later would not change the worker's or the views' shape (idea in `roadmap.md` → Optional).
 - **D10. A map level is data on `maps`** (decided by the owner on 2026-12-10). A radar is a view from above that drops z, so on a map with floors one (x, y) is two places: de_nuke's game overview file
   switches to a second radar image (`de_nuke_lower`) below z = −495, and B site lies almost under A. Ignoring it would merge deaths from both floors into one grid cell (false patterns) and draw lower deaths on the upper image.

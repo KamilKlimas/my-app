@@ -135,6 +135,9 @@ assert($demo->mapName !== null);
                                         <label for="duel-<?= (int) $duel->id ?>">
                                             <?= $e($t($duel->trainable ? 'demo.add_to_set' : 'demo.not_trainable')) ?>
                                         </label>
+                                        <?php if (isset($repeats[$duel->id])): ?>
+                                            <small><?= $e($t('demo.repeats', ['count' => $repeats[$duel->id], 'days' => $repeatDays])) ?></small>
+                                        <?php endif; ?>
                                         <?php if (!$duel->trainable): ?>
                                             <small><?= $e($t($duel->flashed ? 'tag.excluded_flashed' : 'tag.excluded_not_trainable')) ?></small>
                                         <?php endif; ?>

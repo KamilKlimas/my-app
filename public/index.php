@@ -31,6 +31,7 @@ use App\I18n\Locale;
 use App\I18n\Translator;
 use App\Repository\PdoDemoRepository;
 use App\Repository\PdoDuelRepository;
+use App\Repository\PdoPatternRepository;
 use App\Repository\PdoUserRepository;
 use App\Routing;
 use App\Service\AccountService;
@@ -78,7 +79,11 @@ try {
 
     $demoRepository = new PdoDemoRepository($database);
     $demoService = new DemoService($demoRepository);
-    $duelService = new DuelService(new PdoDuelRepository($database), $demoRepository);
+    $duelService = new DuelService(
+        new PdoDuelRepository($database),
+        $demoRepository,
+        new PdoPatternRepository($database),
+    );
     $uploadService = new DemoUploadService($demoRepository, new LocalDemoStorage(dirname(__DIR__) . '/storage'));
     $demoController = fn (): DemoController => new DemoController(
         $view,

@@ -16,6 +16,7 @@ use App\Model\Tracking;
 use App\Service\DuelService;
 use App\Tests\Unit\Fixture\InMemoryDemoRepository;
 use App\Tests\Unit\Fixture\InMemoryDuelRepository;
+use App\Tests\Unit\Fixture\InMemoryPatternRepository;
 use PHPUnit\Framework\TestCase;
 
 final class DuelServiceTest extends TestCase
@@ -25,6 +26,7 @@ final class DuelServiceTest extends TestCase
 
     private InMemoryDuelRepository $duels;
     private InMemoryDemoRepository $demos;
+    private InMemoryPatternRepository $patterns;
     private DuelService $service;
 
     protected function setUp(): void
@@ -35,7 +37,8 @@ final class DuelServiceTest extends TestCase
         $this->demos->add($this->demo(2, 10, DemoStatus::Ready));
         $this->demos->add($this->demo(3, 10, DemoStatus::Failed));
         $this->demos->add($this->demo(4, 20, DemoStatus::Ready));
-        $this->service = new DuelService($this->duels, $this->demos);
+        $this->patterns = new InMemoryPatternRepository();
+        $this->service = new DuelService($this->duels, $this->demos, $this->patterns);
     }
 
     public function testSelectDuelWithoutIdPicksFirstTrainableDuel(): void
@@ -129,6 +132,25 @@ final class DuelServiceTest extends TestCase
         $this->demos->trackPlayer(4, self::PLAYER);
 
         $this->assertNull($this->service->trackedPlayerFor(10, 4));
+    }
+
+    public function testRepeatsForKeepsDuelsThatRepeatAtLeastTwice(): void
+    {
+        $this->patterns->setRepeats(10, 1, [5 => 2, 6 => 4]);
+
+        $this->assertSame([5 => 2, 6 => 4], $this->service->repeatsFor(10, 1));
+    }
+
+    public function testRepeatsForDropsDuelsSeenOnlyOnce(): void
+    {
+        $this->patterns->setRepeats(10, 1, [5 => 1, 6 => 3]);
+
+        $this->assertSame([6 => 3], $this->service->repeatsFor(10, 1));
+    }
+
+    public function testRepeatsForDemoWithoutPatternsIsEmpty(): void
+    {
+        $this->assertSame([], $this->service->repeatsFor(10, 1));
     }
 
     public function testStatsCountReadyDemosAndSumAllPrimaryCodes(): void

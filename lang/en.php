@@ -213,6 +213,7 @@ return [
     'demo.duels_shown' => '{shown} of {total} shown · select one to see it on the radar',
     'demo.add_to_set' => 'Add to training set',
     'demo.not_trainable' => 'Not trainable',
+    'demo.repeats' => 'Repeats {count}× in the {days, plural, one {# day} other {# days}} up to this upload',
     'demo.no_duels' => 'No lost duels of yours in this demo.',
 
     'hotspots.lead' => 'Where you lose duels most often, across all your demos.',

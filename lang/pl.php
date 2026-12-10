@@ -213,6 +213,7 @@ return [
     'demo.duels_shown' => 'Pokazano {shown} z {total} · wybierz pojedynek, żeby zobaczyć go na radarze',
     'demo.add_to_set' => 'Dodaj do zestawu treningowego',
     'demo.not_trainable' => 'Nie do wytrenowania',
+    'demo.repeats' => 'Powtarza się {count}× w ciągu {days, plural, one {# dnia} other {# dni}} do tego wgrania',
     'demo.no_duels' => 'W tym demie nie masz przegranych pojedynków.',
 
     'hotspots.lead' => 'Gdzie najczęściej przegrywasz pojedynki, ze wszystkich Twoich dem.',

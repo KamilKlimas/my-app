@@ -11,12 +11,16 @@ use App\Model\SteamId;
 use App\Model\Tracking;
 use App\Repository\DemoRepository;
 use App\Repository\DuelRepository;
+use App\Repository\PatternRepository;
 
 final class DuelService
 {
+    public const int MIN_REPEATS = 2;
+
     public function __construct(
         private readonly DuelRepository $duels,
         private readonly DemoRepository $demos,
+        private readonly PatternRepository $patterns,
     ) {
     }
 
@@ -24,6 +28,15 @@ final class DuelService
     public function duelsFor(int $userId, int $demoId): array
     {
         return $this->duels->findForDemo($userId, $demoId);
+    }
+
+    /** @return array<int, int> duel id => repeats, only duels that repeat at least MIN_REPEATS times */
+    public function repeatsFor(int $userId, int $demoId): array
+    {
+        return array_filter(
+            $this->patterns->repeatsForDemo($userId, $demoId),
+            static fn (int $repeats): bool => $repeats >= self::MIN_REPEATS,
+        );
     }
 
     public function trackedPlayerFor(int $userId, int $demoId): ?DemoPlayer

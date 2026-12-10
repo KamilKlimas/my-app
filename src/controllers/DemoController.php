@@ -13,6 +13,7 @@ use App\Model\Demo;
 use App\Model\DemoStatus;
 use App\Model\Duel;
 use App\Model\User;
+use App\Repository\PatternRepository;
 use App\Service\DemoService;
 use App\Service\DemoUploadService;
 use App\Service\DuelService;
@@ -147,6 +148,8 @@ final class DemoController extends AppController
             'duels' => $duels,
             'trainableCount' => count(array_filter($duels, static fn (Duel $duel): bool => $duel->trainable)),
             'selectedDuel' => $selectedDuel,
+            'repeats' => $this->duelService->repeatsFor($user->id, $demo->id),
+            'repeatDays' => PatternRepository::WINDOW_DAYS,
             'trackedPlayer' => $this->duelService->trackedPlayerFor($user->id, $demo->id),
             'durationMinutes' => $demo->durationSeconds === null ? null : (int) round($demo->durationSeconds / 60),
         ]);

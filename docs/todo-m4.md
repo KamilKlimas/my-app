@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **012**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **013**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 

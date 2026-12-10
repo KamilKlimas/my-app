@@ -37,7 +37,7 @@ assert($demo->mapName !== null);
             <dl>
                 <div>
                     <dt><?= $e($t('demos.column.lost')) ?></dt>
-                    <dd><?= (int) $lostDuels ?></dd>
+                    <dd><?= count($duels) ?></dd>
                 </div>
                 <div>
                     <dt><?= $e($t('demo.trainable')) ?></dt>
@@ -46,84 +46,99 @@ assert($demo->mapName !== null);
             </dl>
             <form method="post" action="/demos/<?= (int) $demo->id ?>/training-set">
                 <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
-                <button type="submit"><?= $e($t('demo.build_set', ['count' => (int) $selectedCount])) ?></button>
+                <button type="submit" disabled><?= $e($t('demo.build_set', ['count' => (int) $trainableCount])) ?></button>
             </form>
         </header>
 
-        <section aria-labelledby="radar-heading">
-            <h2 id="radar-heading"><?= $e($t('demo.round_heading', ['round' => (int) $selectedDuel['round'], 'time' => $selectedDuel['time']])) ?></h2>
-            <p><?= $e($selectedDuel['weapons']) ?></p>
+        <?php if ($selectedDuel !== null): ?>
+            <section aria-labelledby="radar-heading">
+                <h2 id="radar-heading"><?= $e($t('demo.round_heading', ['round' => $selectedDuel->roundNumber])) ?></h2>
+                <p><?= $e($selectedDuel->victimWeapon) ?> vs <?= $e($selectedDuel->killerWeapon) ?></p>
 
-            <figure>
-                <div role="img" aria-label="<?= $e($t('demo.radar.label', ['map' => $demo->mapName])) ?>">
-                    <?= $e($t('demo.radar.placeholder', ['map' => $demo->mapName])) ?>
-                </div>
-                <figcaption>
-                    <ul>
-                        <li><?= $e($t('demo.legend.you')) ?></li>
-                        <li><?= $e($t('demo.legend.enemy')) ?></li>
-                        <li><?= $e($t('demo.legend.sight')) ?></li>
-                        <li><?= $e($t('demo.legend.other_deaths')) ?></li>
-                    </ul>
-                    <small><?= $e($t('demo.radar.note')) ?></small>
-                </figcaption>
-            </figure>
-
-            <h3><?= $e($t('demo.metrics')) ?></h3>
-            <dl>
-                <?php foreach ($metrics as $metric): ?>
-                    <div>
-                        <dt><?= $e($t('demo.metric.' . $metric['code'])) ?></dt>
-                        <dd><?= (int) $metric['value'] ?> <small><?= $e($metric['unit']) ?></small></dd>
+                <figure>
+                    <div role="img" aria-label="<?= $e($t('demo.radar.label', ['map' => $demo->mapName])) ?>">
+                        <?= $e($t('demo.radar.placeholder', ['map' => $demo->mapName])) ?>
                     </div>
-                <?php endforeach; ?>
-            </dl>
+                    <figcaption>
+                        <ul>
+                            <li><?= $e($t('demo.legend.you')) ?></li>
+                            <li><?= $e($t('demo.legend.enemy')) ?></li>
+                            <li><?= $e($t('demo.legend.sight')) ?></li>
+                            <li><?= $e($t('demo.legend.other_deaths')) ?></li>
+                        </ul>
+                        <small><?= $e($t('demo.radar.note')) ?></small>
+                    </figcaption>
+                </figure>
 
-            <p><strong><?= $e($t('demo.verdict')) ?></strong> <?= $e($t('demo.verdict.' . $verdict)) ?></p>
-        </section>
+                <h3><?= $e($t('demo.metrics')) ?></h3>
+                <dl>
+                    <?php foreach ([
+                        ['crosshair_offset', $selectedDuel->contact?->crosshairOffsetDeg, '°'],
+                        ['speed_at_shot', $selectedDuel->speedAtShot, 'u/s'],
+                        ['time_to_damage', $selectedDuel->timeToDamageMs, 'ms'],
+                        ['enemies_with_sight', $selectedDuel->enemiesInvolved, ''],
+                    ] as [$metric, $value, $unit]): ?>
+                        <div>
+                            <dt><?= $e($t('demo.metric.' . $metric)) ?></dt>
+                            <dd>
+                                <?php if ($value === null): ?>
+                                    &mdash;
+                                <?php else: ?>
+                                    <?= (int) round($value) ?> <small><?= $e($unit) ?></small>
+                                <?php endif; ?>
+                            </dd>
+                        </div>
+                    <?php endforeach; ?>
+                </dl>
+            </section>
+        <?php endif; ?>
 
         <section aria-labelledby="duels-heading">
             <h2 id="duels-heading"><?= $e($t('demos.column.lost')) ?></h2>
-            <p><?= $e($t('demo.duels_shown', ['shown' => count($duels), 'total' => (int) $lostDuels])) ?></p>
 
-            <form method="post" action="/demos/<?= (int) $demo->id ?>/training-set">
-                <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
-                <ol>
-                    <?php foreach ($duels as $duel): ?>
-                        <li<?= $duel['round'] === $selectedDuel['round'] ? ' aria-current="true"' : '' ?>>
-                            <article>
-                                <header>
-                                    <h3>
-                                        <a href="/demos/<?= (int) $demo->id ?>?round=<?= (int) $duel['round'] ?>">
-                                            R<?= (int) $duel['round'] ?> &middot; <?= $e($duel['time']) ?>
-                                        </a>
-                                    </h3>
-                                    <p><?= $e($duel['weapons']) ?></p>
-                                </header>
-                                <p><?= $e($duel['enemy'] === null
-                                    ? $t('demo.positions_behind', ['you' => $duel['you']])
-                                    : $t('demo.positions', ['you' => $duel['you'], 'enemy' => $duel['enemy']])) ?></p>
-                                <ul>
-                                    <?php foreach ($duel['tags'] as [$tag, $tagParameters]): ?>
-                                        <li><?= $e($t('tag.' . $tag, $tagParameters)) ?></li>
-                                    <?php endforeach; ?>
-                                </ul>
-                                <p>
-                                    <input type="checkbox" id="duel-<?= (int) $duel['round'] ?>"
-                                           name="rounds[]" value="<?= (int) $duel['round'] ?>"
-                                           <?= $duel['trainable'] ? 'checked' : 'disabled' ?>>
-                                    <label for="duel-<?= (int) $duel['round'] ?>">
-                                        <?= $e($t($duel['trainable'] ? 'demo.add_to_set' : 'demo.not_trainable')) ?>
-                                    </label>
-                                    <?php if ($duel['note'] !== null): ?>
-                                        <small><?= $e($t('tag.' . $duel['note'][0], $duel['note'][1])) ?></small>
-                                    <?php endif; ?>
-                                </p>
-                            </article>
-                        </li>
-                    <?php endforeach; ?>
-                </ol>
-            </form>
+            <?php if ($duels === []): ?>
+                <p><?= $e($t('demo.no_duels')) ?></p>
+            <?php else: ?>
+                <p><?= $e($t('demo.duels_shown', ['shown' => count($duels), 'total' => count($duels)])) ?></p>
+
+                <form method="post" action="/demos/<?= (int) $demo->id ?>/training-set">
+                    <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
+                    <ol>
+                        <?php foreach ($duels as $duel): ?>
+                            <li<?= $duel->id === $selectedDuel?->id ? ' aria-current="true"' : '' ?>>
+                                <article>
+                                    <header>
+                                        <h3>
+                                            <a href="/demos/<?= (int) $demo->id ?>?duel=<?= (int) $duel->id ?>">
+                                                <?= $e($t('demo.round_heading', ['round' => $duel->roundNumber])) ?>
+                                            </a>
+                                        </h3>
+                                        <p><?= $e($duel->victimWeapon) ?> vs <?= $e($duel->killerWeapon) ?></p>
+                                    </header>
+                                    <ul>
+                                        <?php foreach ($duel->diagnoses as $diagnosis): ?>
+                                            <li><?= $e($t('diagnosis.' . $diagnosis->code->value, $diagnosis->measuredValue === null || $diagnosis->threshold === null
+                                                ? []
+                                                : ['value' => $diagnosis->measuredValue, 'limit' => $diagnosis->threshold])) ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                    <p>
+                                        <input type="checkbox" id="duel-<?= (int) $duel->id ?>"
+                                               name="duels[]" value="<?= (int) $duel->id ?>"
+                                               <?= $duel->trainable ? 'checked' : 'disabled' ?>>
+                                        <label for="duel-<?= (int) $duel->id ?>">
+                                            <?= $e($t($duel->trainable ? 'demo.add_to_set' : 'demo.not_trainable')) ?>
+                                        </label>
+                                        <?php if (!$duel->trainable): ?>
+                                            <small><?= $e($t($duel->flashed ? 'tag.excluded_flashed' : 'tag.excluded_not_trainable')) ?></small>
+                                        <?php endif; ?>
+                                    </p>
+                                </article>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </form>
+            <?php endif; ?>
         </section>
     </main>
 

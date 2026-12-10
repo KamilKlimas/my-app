@@ -20,4 +20,19 @@ final class Query
 
         return $value;
     }
+
+    public function optionalInt(string $name): ?int
+    {
+        if (!array_key_exists($name, $this->parameters)) {
+            return null;
+        }
+
+        $value = $this->string($name, '');
+
+        if (preg_match('/^\d{1,18}$/', $value) !== 1) {
+            throw new BadRequest('Query parameter must be digits: ' . $name);
+        }
+
+        return (int) $value;
+    }
 }

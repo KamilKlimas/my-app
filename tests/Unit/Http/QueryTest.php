@@ -38,4 +38,58 @@ final class QueryTest extends TestCase
         $this->expectException(BadRequest::class);
         $query->string('map', 'all');
     }
+
+    public function testOptionalIntReturnsGivenDigitsAsInt(): void
+    {
+        $query = new Query(['duel' => '42']);
+
+        $this->assertSame(42, $query->optionalInt('duel'));
+    }
+
+    public function testOptionalIntReturnsNullWhenParameterIsMissing(): void
+    {
+        $query = new Query([]);
+
+        $this->assertNull($query->optionalInt('duel'));
+    }
+
+    public function testOptionalIntRejectsLetters(): void
+    {
+        $query = new Query(['duel' => 'abc']);
+
+        $this->expectException(BadRequest::class);
+        $query->optionalInt('duel');
+    }
+
+    public function testOptionalIntRejectsEmptyValue(): void
+    {
+        $query = new Query(['duel' => '']);
+
+        $this->expectException(BadRequest::class);
+        $query->optionalInt('duel');
+    }
+
+    public function testOptionalIntRejectsNegativeNumber(): void
+    {
+        $query = new Query(['duel' => '-1']);
+
+        $this->expectException(BadRequest::class);
+        $query->optionalInt('duel');
+    }
+
+    public function testOptionalIntRejectsNumberTooLongForInt(): void
+    {
+        $query = new Query(['duel' => '9999999999999999999']);
+
+        $this->expectException(BadRequest::class);
+        $query->optionalInt('duel');
+    }
+
+    public function testOptionalIntRejectsArrayValue(): void
+    {
+        $query = new Query(['duel' => ['1']]);
+
+        $this->expectException(BadRequest::class);
+        $query->optionalInt('duel');
+    }
 }

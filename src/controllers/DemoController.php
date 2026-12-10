@@ -11,9 +11,11 @@ use App\Http\Redirect;
 use App\Http\UploadedFile;
 use App\Model\Demo;
 use App\Model\DemoStatus;
+use App\Model\Duel;
 use App\Model\User;
 use App\Service\DemoService;
 use App\Service\DemoUploadService;
+use App\Service\DuelService;
 use App\View\View;
 
 final class DemoController extends AppController
@@ -35,6 +37,7 @@ final class DemoController extends AppController
         private readonly CurrentUser $currentUser,
         private readonly DemoService $demoService,
         private readonly DemoUploadService $uploadService,
+        private readonly DuelService $duelService,
     ) {
     }
 
@@ -127,27 +130,12 @@ final class DemoController extends AppController
 
     private function renderDemo(Demo $demo, User $user): void
     {
-        $duels = [
-            ['round' => 3, 'time' => '1:12', 'weapons' => 'AK-47 vs AWP', 'you' => 'Top Mid', 'enemy' => 'Window',
-                'tags' => [['crosshair_off', ['degrees' => 14]], ['peeked_awp', []]], 'trainable' => true, 'note' => null],
-            ['round' => 5, 'time' => '0:48', 'weapons' => 'AK-47 vs M4A1-S', 'you' => 'A Ramp', 'enemy' => 'A Site',
-                'tags' => [['moving', []], ['crosshair_off', ['degrees' => 6]]], 'trainable' => true,
-                'note' => ['repeats', ['count' => 3, 'days' => 30]]],
-            ['round' => 8, 'time' => '1:31', 'weapons' => 'Galil AR vs M4A4', 'you' => 'B Approach', 'enemy' => 'B Site',
-                'tags' => [['crosshair_off', ['degrees' => 21]]], 'trainable' => true, 'note' => null],
-            ['round' => 11, 'time' => '0:12', 'weapons' => 'AK-47 vs M4A4', 'you' => 'Connector', 'enemy' => 'CT Spawn',
-                'tags' => [['flashed', ['seconds' => 1.4]]], 'trainable' => false, 'note' => ['excluded_flashed', []]],
-            ['round' => 14, 'time' => '1:05', 'weapons' => 'AK-47 vs USP-S', 'you' => 'A Site', 'enemy' => null,
-                'tags' => [['killed_from_behind', []]], 'trainable' => false, 'note' => ['excluded_not_trainable', []]],
-        ];
+        $requestedDuelId = (new Query($_GET))->optionalInt('duel');
+        $duels = $this->duelService->duelsFor($user->id, $demo->id);
+        $selectedDuel = $this->duelService->selectDuel($duels, $requestedDuelId);
 
-        $requestedRound = (int) (new Query($_GET))->string('round', '5');
-        $selectedDuel = $duels[1];
-
-        foreach ($duels as $duel) {
-            if ($duel['round'] === $requestedRound) {
-                $selectedDuel = $duel;
-            }
+        if ($requestedDuelId !== null && $selectedDuel === null) {
+            throw new NotFound();
         }
 
         $this->view->render('demo', [
@@ -156,19 +144,10 @@ final class DemoController extends AppController
             'activeNav' => 'demos',
             'user' => $user,
             'demo' => $demo,
-            'lostDuels' => count($duels),
-            'match' => ['mode' => 'Premier', 'rounds' => 23, 'parsedIn' => 48],
-            'trainableCount' => 6,
-            'selectedCount' => 4,
             'duels' => $duels,
+            'trainableCount' => count(array_filter($duels, static fn (Duel $duel): bool => $duel->trainable)),
             'selectedDuel' => $selectedDuel,
-            'metrics' => [
-                ['code' => 'crosshair_offset', 'value' => 6, 'unit' => '°'],
-                ['code' => 'speed_at_shot', 'value' => 138, 'unit' => 'u/s'],
-                ['code' => 'time_to_damage', 'value' => 410, 'unit' => 'ms'],
-                ['code' => 'enemies_with_sight', 'value' => 1, 'unit' => ''],
-            ],
-            'verdict' => 'counter_strafe',
+            'match' => ['mode' => 'Premier', 'rounds' => 23, 'parsedIn' => 48],
         ]);
     }
 }

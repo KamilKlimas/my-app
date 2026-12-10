@@ -30,12 +30,14 @@ use App\Http\Session;
 use App\I18n\Locale;
 use App\I18n\Translator;
 use App\Repository\PdoDemoRepository;
+use App\Repository\PdoDuelRepository;
 use App\Repository\PdoUserRepository;
 use App\Routing;
 use App\Service\AccountService;
 use App\Service\AuthService;
 use App\Service\DemoService;
 use App\Service\DemoUploadService;
+use App\Service\DuelService;
 use App\Service\LocalDemoStorage;
 use App\View\View;
 
@@ -76,8 +78,15 @@ try {
 
     $demoRepository = new PdoDemoRepository($database);
     $demoService = new DemoService($demoRepository);
+    $duelService = new DuelService(new PdoDuelRepository($database), $demoRepository);
     $uploadService = new DemoUploadService($demoRepository, new LocalDemoStorage(dirname(__DIR__) . '/storage'));
-    $demoController = fn (): DemoController => new DemoController($view, $currentUser, $demoService, $uploadService);
+    $demoController = fn (): DemoController => new DemoController(
+        $view,
+        $currentUser,
+        $demoService,
+        $uploadService,
+        $duelService,
+    );
     $hotspotController = fn (): HotspotController => new HotspotController($view, $currentUser);
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
     $demoStatusController = fn (): DemoStatusController => new DemoStatusController($currentUser, $demoService, $json);

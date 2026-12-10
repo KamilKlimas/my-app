@@ -210,7 +210,7 @@ public/index.php → src/Routing.php → controller → service → repository i
   so "back" after logout does not show them.
 - Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: scenario generation,
   `.cfg` export, e-mail. Diagnosis is not a PHP service: it runs in the worker (D1), and PHP only reads the stored results.
-- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`).
+- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`, `DuelRepository` → `PdoDuelRepository`).
   Services depend on the interface, so unit tests swap in an in-memory double and need no database.
   Rows are mapped to `readonly` models by hand, which keeps types explicit and works with `readonly` (unlike `FETCH_CLASS`).
 - Objects are wired by hand in `public/index.php`. No DI container, because it is easier to explain at the demo.
@@ -318,9 +318,10 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
 | `cron_runs` | job name, start, end, status, message | — |
 
-- Views (D4), two layers, both exist (migrations 010 and 011, `level` added by 012); nothing reads them yet (`DuelRepository` in T15, `HotspotRepository` in T16):
-  - `v_tracked_duels`: the duels of the tracked player of each `ready` demo, joined with the demo, its user and map. The only place that knows who "me" is: `victim_steam_id = COALESCE(demos.tracked_steam_id, users.steam_id)`.
-    The duel list of one demo reads it too.
+- Views (D4), three, all exist (migrations 010, 011 and 016, `level` added by 012); `PdoDuelRepository` and `PdoDemoRepository` read them (T15), `HotspotRepository` will in T16:
+  - `v_tracked_players` (016): one row per `ready` demo with its owner, the tracked Steam ID and `in_demo`. The only place that knows who "me" is: `COALESCE(demos.tracked_steam_id, users.steam_id)`.
+    `DemoRepository::trackingFor()` reads it to tell "no Steam ID" from "Steam ID not in this demo" (the fallback form), so that answer and the duel list follow the same rule.
+  - `v_tracked_duels`: the duels of the tracked player of each `ready` demo (`JOIN v_tracked_players`), with the demo's user, map and upload time. The duel list of one demo reads it (`PdoDuelRepository`, diagnoses joined in the same query).
   - `v_death_hotspots`: on top of it, **one row per duel** with grid cell (256 units, D7), side, upload date, trainable, primary diagnosis (highest severity) and map level (D10: 1 when `death_z < maps.lower_level_max_z`, else 0; a point exactly on the limit counts as upper, which the game file does not settle and real floor heights never hit). It is not pre-aggregated:
     the repositories group it with `GROUP BY` and bound filters, because an aggregated view cannot be filtered by issue or period afterwards. It feeds the Hotspots page.
 - Transactions: claiming a demo from the queue (done, the worker; see Worker), and saving a training set with its items (planned).
@@ -330,7 +331,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
   `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT, `skipped_duels` CASCADE on all three, like `duels`. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`, `015_create_skipped_duels`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`, `015_create_skipped_duels`, `016_create_view_v_tracked_players`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 
@@ -414,7 +415,7 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   Running the rules in PHP would need a second trigger after the worker (a new demo status plus a PHP CLI loop). The thresholds live in the database (D9), so the worker and the PHP pages read the same number.
   The rules are tested with pytest (a valid and an invalid case per rule).
 - **D2. The tracked player comes from the account's Steam ID** (`users.steam_id`, SteamID64), so nobody picks a player per demo. The worker stores every player (`demo_players`) and the lost duels of **all** of them;
-  the tracked player of a demo is `COALESCE(demos.tracked_steam_id, users.steam_id)` (a manual override for one demo, else the account's ID). That expression lives only in the view `v_tracked_duels`,
+  the tracked player of a demo is `COALESCE(demos.tracked_steam_id, users.steam_id)` (a manual override for one demo, else the account's ID). That expression lives only in the view `v_tracked_players` (since migration 016; `v_tracked_duels` joins it),
   so changing the Steam ID re-targets every old demo with no re-parse.
   - Input: an optional field at registration and the account page `/account`; a SteamID64 or a `steamcommunity.com/profiles/<id>` link. A vanity link (`/id/<name>`) is rejected, because resolving it needs a Steam Web API key.
   - No Steam ID, or one that is not among the demo's players: a banner links to `/account`, and the demo page offers "Which player are you?" for that one demo (sets `demos.tracked_steam_id`).

@@ -126,7 +126,7 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 
 ### T5b. Steam ID in registration and in account settings  (skills: `add-route`, `add-unit-test`; new routes are **[ASK]**)
 - [x] Done 2026-12-03 except the banner: `ce25293` (layers, tests) and the page commit; `SteamId::fromOptionalInput()` holds "empty = none"; the account form reuses the `register.error.steam_*` texts;
-  the header link is the user's name in the user chip. curl: every status in "Done when" checked, except the seed Steam IDs (they need the seeded players and duels of T8).
+  the header link is the user's name in the user chip. curl: every status in "Done when" checked; the seed Steam IDs came with T8 (2026-12-10).
 - [x] `UserRepository`: `updateSteamId(int $userId, ?SteamId): void`; `User` gets `?string $steamId` (map it in `PdoUserRepository` and `InMemoryUserRepository`).
 - [x] `AuthService::register()` takes an optional Steam field, validates it with `SteamId::fromInput` and returns the error code per field like the other fields (`register.error.steam_<code>`); empty = no Steam ID.
   `AccountService::changeSteamId(int $userId, string $input)`: same validation, empty input clears it (so the user can remove it).
@@ -159,7 +159,10 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when:** invalid rows (bad side, duplicate death, negative scale of anything) are rejected by hand in `psql`.
 
 ### T8. `010_create_view_v_tracked_duels.sql` and `011_create_view_v_death_hotspots.sql`
-- [ ] Draft (adapt to the real column names). The first view is the only place that knows who "me" is (D2):
+- [x] Done 2026-12-10 except 012: both views applied on the existing volume and on an empty database (`migrate_check`); the GROUP BY below gives 9 cells, the largest with 4 deaths;
+  the 3 teammate deaths are left out; in a rolled-back transaction an override shows the teammate's duel and an account without a Steam ID shows none; the seed re-runs without new rows; PHPUnit 300 green.
+  `primary_code` orders by `severity` alone (UNIQUE, so `c.id` is not needed); the view does not join `maps` (`map_id` is enough).
+- [x] Draft (adapt to the real column names). The first view is the only place that knows who "me" is (D2):
   ```sql
   CREATE VIEW v_tracked_duels AS
   SELECT d.*, dm.user_id, dm.map_id, dm.uploaded_at
@@ -181,8 +184,12 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
   FROM v_tracked_duels t;
   ```
   The period filter uses `uploaded_at` (D5).
-- [ ] Extend `database/seeds/demo_accounts.sql` (or a second dev seed) with players, a tracked player and ~20 duels with diagnoses on two of the seed demos, so the pages have data without a real parse.
-- [ ] A migration `012_update_map_calibration.sql` with `UPDATE maps …` for de_ancient, de_anubis and de_dust2 after comparing to the game's overview files (open item from M1).
+- [x] Extend `database/seeds/demo_accounts.sql` (or a second dev seed) with players, a tracked player and ~20 duels with diagnoses on two of the seed demos, so the pages have data without a real parse.
+  Done: three ready demos (de_mirage, de_inferno of nightowl, de_nuke of admin), 10 players each, 23 duels, 28 diagnoses; Steam IDs `76561198000000101` and `…201`.
+  The seed demos were uploaded on 2026-10-07, so a "last 30 days" period filter (T16/T20) shows nothing for them: keep that in mind when choosing the default period.
+- [ ] **URGENT** A migration `012_update_map_calibration.sql` with `UPDATE maps …` for de_ancient, de_anubis and de_dust2 after comparing to the game's overview files (open item from M1).
+  The values in `003` (ancient −2953/2164/5.00, anubis −2796/3328/5.22, dust2 −2476/3239/4.40) match the published CS2 overview values, but nobody has checked them against the files yet.
+  On the machine with CS2: read `pos_x`, `pos_y`, `scale` from `game/csgo/resource/overviews/<map>.txt` for all six maps, before or together with T8a. Write `012` only if a value differs.
 - **Done when:** `SELECT user_id, map_id, cell_x, cell_y, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` returns plausible clusters; the view is something you can read aloud at the demo (criterion 25).
 
 ### T8a. Bundle the six radar images  (D6; the migration is **[ASK]**)

@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **014**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **015**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -214,7 +214,9 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - [x] Done 2026-12-10 (`c59fa13`): rounds 5 and 11, z −750, cell (2, −3) under round 3; the GROUP BY splits that cell into level 0 and level 1 (2 + 2); 25 duels, 31 diagnoses.
   Seed: at least two de_nuke deaths of admin on the lower level (z about −750, under the upper-level cell of an existing death), so the split is visible without a real parse.
 - **Done when (D10):** `SELECT map_id, cell_x, cell_y, level, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` shows the lower deaths in their own group; other maps all have level 0.
-- [ ] Re-parse keeps the manual player choice: `demos_tracked_player_fk` is `ON DELETE SET NULL`, so T11's "delete the demo's players, insert again" silently clears `demos.tracked_steam_id`.
+- [x] Done 2026-12-10 in T11 (`70cfa52`): the owner chose to upsert `demo_players` (`ON CONFLICT DO UPDATE`) and delete only players no longer in the parse, so the override survives
+  and falls back to NULL only when that player is gone; checked in a rolled-back transaction. Recorded in `architecture.md` → D2.
+  Re-parse keeps the manual player choice: `demos_tracked_player_fk` is `ON DELETE SET NULL`, so T11's "delete the demo's players, insert again" silently clears `demos.tracked_steam_id`.
   Decide in T11 (keep the value and set it again in the same transaction, or accept the loss) and record it in `architecture.md`.
 - [x] Done 2026-12-10 (`6721cc0`): the Steam IDs are part of the accounts' `INSERT` (`ON CONFLICT DO NOTHING`), the `UPDATE` is gone; a cleared ID stays empty after a `php` restart.
   The dev seed puts the Steam IDs back on every `php` start (`UPDATE … WHERE steam_id IS NULL`): clearing the ID on `/account` to show the "no Steam ID" state lasts only until a restart.
@@ -236,35 +238,55 @@ Today `Worker._parse()` reads the header and `mark_ready()` sets `map_id`. M4 ad
 Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected` error codes) and add new protocols rather than growing `Worker`.
 
 ### T9. Reader for events and ticks
-- [ ] `duellab_worker/duels.py` (or `events.py`): `DemoReader.read_duels(path) -> ParsedDemo` (players, scores, rounds, raw lost duels). Pure functions from parser output (DataFrames/dicts) to small frozen dataclasses,
+- [x] Done 2026-12-10 (`c8f2bd7` pure computations, `f106dc5` the reader, `3927078` docs): `match.py` (players, scores, rounds, duration), `duels.py` (lost duels), `geometry.py` (angles, tick↔ms),
+  `demo_reader.py` (`DemoReader.read_duels`); checked on a real de_dust2 demo. Decisions in `architecture.md` → D11 and Parser facts.
+- [x] `duellab_worker/duels.py` (or `events.py`): `DemoReader.read_duels(path) -> ParsedDemo` (players, scores, rounds, raw lost duels). Pure functions from parser output (DataFrames/dicts) to small frozen dataclasses,
   so tests feed hand-made data, not `.dem` files. No SQL here.
-- [ ] Per lost duel compute: first contact tick (D3), view angles and position then, crosshair offset in degrees (angle between the view vector and the vector to the killer's head),
+- [x] Per lost duel compute: first contact tick (D3), view angles and position then, crosshair offset in degrees (angle between the view vector and the vector to the killer's head),
   speed at each shot, time from contact to first damage, flashed at death, enemies that damaged the player in the last 2 s, spawn = contact − 48 ticks (`TICKS_PER_SECOND = 64`, one helper for tick↔ms).
-- [ ] Per demo also: rounds played, the final score of each player's team, and `duration_seconds` from ticks (D8; the same `TICKS_PER_SECOND` helper, never an inline 64).
-- [ ] Failures map to the existing codes: truncated or unreadable → `parse_error`; do not add a code unless needed (a new code needs a migration for the CHECK and `demos.status.failed.<code>` in both lang files).
-- [ ] pytest: valid and invalid case per computation (angle 0° and 90°, no shots, never visible, teamkill ignored, truncated data → `DemoRejected`).
+- [x] Per demo also: rounds played, the final score of each player's team, and `duration_seconds` from ticks (D8; the same `TICKS_PER_SECOND` helper, never an inline 64).
+- [x] Failures map to the existing codes: truncated or unreadable → `parse_error`; do not add a code unless needed (a new code needs a migration for the CHECK and `demos.status.failed.<code>` in both lang files).
+- [x] pytest: valid and invalid case per computation (angle 0° and 90°, no shots, never visible, teamkill ignored, truncated data → `DemoRejected`).
 - **Done when:** `pytest` is green and one real demo prints a sensible list of duels from a throwaway call.
 
 ### T10. Diagnosis rules  (D1)
-- [ ] `duellab_worker/diagnosis.py`: reads thresholds once from `diagnosis_types` (a `Thresholds` dataclass built by a small `ThresholdCatalog` like `MapCatalog`), one small function per rule, returns `[(code, measured_value)]`
+- [x] Done 2026-12-10 (`31a83ef`, docs `b24c830`): `diagnose(LostDuel, Thresholds) -> tuple[Diagnosis, ...]` in severity order; `Thresholds.from_rows` raises `ValueError` when a rule has no row;
+  `ThresholdCatalog` is not wired in until T11. `slow_reaction` without a hit uses contact → death as a lower bound (owner, `architecture.md` D9). The "flashed and not_visible are not trainable" test
+  is not in the worker: `trainable` is a generated column (T7) and the per-type flag is seeded by 007. Worker pytest 170 green.
+- [x] `duellab_worker/diagnosis.py`: reads thresholds once from `diagnosis_types` (a `Thresholds` dataclass built by a small `ThresholdCatalog` like `MapCatalog`), one small function per rule, returns `[(code, measured_value)]`
   (`trainable` is a generated column of `duels` since T7, so the worker neither computes nor writes it).
-- [ ] pytest: every code at the boundary (just below = no, at threshold = yes); flashed and not_visible are not trainable; several diagnoses at once; clean duel → none;
+- [x] pytest: every code at the boundary (just below = no, at threshold = yes); flashed and not_visible are not trainable; several diagnoses at once; clean duel → none;
   crossfire ignores a hit by an enemy the player could not see, a grenade or fire hit, and a hit outside the 1 s window.
 - **Done when:** green; no number literal in the rules (only the loaded thresholds). *If D1 = PHP:* put this in `src/Service/DiagnosisService.php` with PHPUnit instead and add the trigger task to Phase 4.
 
 ### T11. Persist in one transaction
-- [ ] `DuelStore.save(demo_id, ParsedDemo, diagnoses)` in `duellab_worker/`: inside one transaction delete the demo's previous duels and players (re-runs are idempotent), insert players, duels, diagnoses,
+- [x] Done 2026-12-10 (`70cfa52`): `duel_store.py` (`DuelStore.save` → `bool`, pure `duel_row`/`player_row`); the `ready` UPDATE moved there from `DemoQueue` and also sets `rounds_played` and `duration_seconds`;
+  0 rows → `psycopg.Rollback`. Players are upserted, not deleted (T8b). `Worker` reads the header first (unknown map fails before the full parse), then `read_duels`, progress 80, thresholds per demo, `save`.
+  Real de_dust2 demo (141 MB, re-queued demo 5): 38 duels parsed and stored, parse about 3 s, transaction 0.06 s. Worker pytest 181, PHPUnit 303 green.
+  Open: an upload through the browser to `ready` (only the re-parse was checked). A missing threshold row marks every demo `parse_error` (a config error blamed on the file); left as is.
+- [x] `DuelStore.save(demo_id, ParsedDemo, diagnoses)` in `duellab_worker/`: inside one transaction delete the demo's previous duels and players (re-runs are idempotent), insert players, duels, diagnoses,
   then the existing `mark_ready` conditional `UPDATE … WHERE status = 'processing'`; if it affects 0 rows, roll back everything.
   Deleting the players clears `demos.tracked_steam_id` through its FK: apply the T8b decision here.
-- [ ] **[ASK]** Migration `014`: `COMMENT ON COLUMN duels.victim_weapon` says it is the display name of the weapon in hand (`AK-47`), not the item name (D11).
-- [ ] Progress stages beyond 50 (for example 60 events read, 80 duels computed, 100 ready) and a matching update in the docs; the status page already polls them.
-- [ ] Tests with a fake connection/queue like `test_worker.py` does: success stores everything and marks ready; a `DemoRejected` stores nothing; a database error propagates without a verdict.
+- [x] **[ASK]** Migration `014`: `COMMENT ON COLUMN duels.victim_weapon` says it is the display name of the weapon in hand (`AK-47`), not the item name (D11).
+  Done as `014_comment_duel_weapons.sql`, which also comments `killer_weapon` (item name), because the old `victim_weapon` comment carried that fact.
+- [x] Progress stages beyond 50 (for example 60 events read, 80 duels computed, 100 ready) and a matching update in the docs; the status page already polls them.
+  Done with one stage, 80 (duels read): the full parse is one parser call, so a 60 would be invented.
+- [x] Tests with a fake connection/queue like `test_worker.py` does: success stores everything and marks ready; a `DemoRejected` stores nothing; a database error propagates without a verdict.
 - **Done when:** upload a real demo in the browser, watch it reach `ready`, and `SELECT count(*) FROM duels WHERE demo_id = …` matches the parsed count.
 
 ### T12. Resources  **[ASK]**
 - [ ] Production `mem_limit` of the worker is 256 m and `stop_grace_period` is short (M3 sized them for the header only). Set them from the T3 numbers (reference: up to about 1.4 GiB, so `mem_limit: 2g`)
   in `compose.production.yaml` and note the dev setting; cap the number of worker replicas at 1–2. Record the numbers in `architecture.md` → Worker → Resources.
 - **Done when:** the biggest demo you have parses in the production-like container without being OOM-killed.
+
+### T12a. A demo with missing ticks must not fail as a whole
+- [ ] Found in T12 (2026-12-10): `ks-vs-mana-m1-dust2.dem` (a real ESL demo) ends as `parse_error` ("no tick data for a player at tick 65583").
+  The file is fine: the recording lacks **whole ticks**, no player has a row there, while the ticks around are complete (14 empty of about 17 500 requested ticks, all in round 11, ticks 65583–65632, about 0.8 s;
+  no partial ticks, no disconnect events; most likely a server hitch). `faze-vs-spirit-m1-dust2.dem` has none. `TickIndex.get` raises `DemoRejected` for a missing row, so one gap rejects the whole match.
+- [ ] Decide what a missing tick means (for example: skip it in the contact search and the speed/hit lookups, fall back to the nearest earlier tick for the weapon and flash at `death_tick − 1`,
+  or drop only the affected duel) and record it in `architecture.md` → Parser facts / D3. A demo where most ticks are missing should still fail.
+- [ ] pytest: a death whose window has an empty tick still gives a duel; contact found after a gap; a missing row at `death_tick − 1`.
+- **Done when:** `ks-vs-mana-m1-dust2.dem` reaches `ready` with sensible duels; worker pytest green.
 
 ---
 

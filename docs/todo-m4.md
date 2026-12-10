@@ -309,9 +309,10 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** `php -l` clean; a unit test proves `DiagnosisCode::tryFrom('nope')` is null and the cases equal the codes in the CHECK and the INSERT of migration 007.
 
 ### T14. `RadarProjection`  (pure, PHPUnit)
-- [ ] `App\Service\RadarProjection(float $posX, float $posY, float $scale)`; `project(worldX, worldY): array{x, y}` as fractions 0–1 of the image
+- [x] Done 2026-12-10 (`6a04830`): fractions are returned unclamped (the canvas clips, a wrong calibration stays visible); the constructor also rejects a non-finite argument, because `'NaN'` passes `CHECK (scale > 0)`. PHPUnit 318 green.
+- [x] `App\Service\RadarProjection(float $posX, float $posY, float $scale)`; `project(worldX, worldY): array{x, y}` as fractions 0–1 of the image
   (`x = (wx − pos_x) / scale / 1024`, `y = (pos_y − wy) / scale / 1024`), so the template needs no size and any image resolution works. Constructor rejects `scale <= 0`.
-- [ ] Tests with known points (origin → (0,0), a point 1024·scale away → (1,…)), a negative coordinate, invalid scale.
+- [x] Tests with known points (origin → (0,0), a point 1024·scale away → (1,…)), a negative coordinate, invalid scale.
 - **Done when:** green; `grep pos_x src/` finds only this class and the map mapping.
 
 ### T15. `DuelRepository` and `DuelService`

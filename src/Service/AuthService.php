@@ -50,7 +50,14 @@ final class AuthService
         string $steamInput,
         Locale $locale,
     ): array {
-        $errors = $this->validateRegistration($email, $name, $password, $passwordConfirmation, $steamInput);
+        $errors = $this->validateRegistration($email, $name, $password, $passwordConfirmation);
+        $steamId = null;
+
+        try {
+            $steamId = SteamId::fromOptionalInput($steamInput);
+        } catch (InvalidSteamId $error) {
+            $errors['steam_id'] = 'steam_' . $error->errorCode;
+        }
 
         if ($errors !== []) {
             return $errors;
@@ -58,8 +65,6 @@ final class AuthService
 
         try {
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-            // Already validated above, so this cannot throw.
-            $steamId = SteamId::fromOptionalInput($steamInput);
             $this->users->create($email, $name, $passwordHash, Role::User, $locale, $steamId);
         } catch (DuplicateEmail) {
             // Same result as success: the form must not reveal which e-mails have accounts.
@@ -74,7 +79,6 @@ final class AuthService
         string $name,
         string $password,
         string $confirmation,
-        string $steamInput,
     ): array {
         $errors = [];
 
@@ -90,11 +94,6 @@ final class AuthService
             $errors['password'] = 'password_too_long';
         } elseif ($password !== $confirmation) {
             $errors['password_confirmation'] = 'password_mismatch';
-        }
-        try {
-            SteamId::fromOptionalInput($steamInput);
-        } catch (InvalidSteamId $error) {
-            $errors['steam_id'] = 'steam_' . $error->errorCode;
         }
 
         return $errors;

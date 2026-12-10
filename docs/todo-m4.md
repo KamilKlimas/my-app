@@ -213,7 +213,8 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - **Done when (D10):** `SELECT map_id, cell_x, cell_y, level, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` shows the lower deaths in their own group; other maps all have level 0.
 - [ ] Re-parse keeps the manual player choice: `demos_tracked_player_fk` is `ON DELETE SET NULL`, so T11's "delete the demo's players, insert again" silently clears `demos.tracked_steam_id`.
   Decide in T11 (keep the value and set it again in the same transaction, or accept the loss) and record it in `architecture.md`.
-- [ ] The dev seed puts the Steam IDs back on every `php` start (`UPDATE … WHERE steam_id IS NULL`): clearing the ID on `/account` to show the "no Steam ID" state lasts only until a restart.
+- [x] Done 2026-12-10 (`6721cc0`): the Steam IDs are part of the accounts' `INSERT` (`ON CONFLICT DO NOTHING`), the `UPDATE` is gone; a cleared ID stays empty after a `php` restart.
+  The dev seed puts the Steam IDs back on every `php` start (`UPDATE … WHERE steam_id IS NULL`): clearing the ID on `/account` to show the "no Steam ID" state lasts only until a restart.
   Either say so in the README or change the seed so it sets the IDs only once (for example only together with the demo rows).
 - [ ] Registration parses the Steam input twice: `validateRegistration()` discards the result and `register()` parses again under a "cannot throw" comment.
   Let the validation hand back the parsed `?SteamId`, so the second call and the comment go; add the missing blank line before that `try`.

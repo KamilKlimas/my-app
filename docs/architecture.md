@@ -61,7 +61,7 @@ sequenceDiagram
 - It uses the same database user as `php` (an explicit list of `DB_*`). A separate role limited to `demos` and `maps` would be least privilege but needs a second secret and a role migration; out of scope for M3.
 - Resources: the header parse reads no bulk of the file, about 45 MB peak whatever the demo size, so production has `mem_limit: 256m`. Parsing the events in M4 is a different scale (reference: about twice the file size, up to about 1.4 GiB):
   raise `mem_limit` and `stop_grace_period`, and cap the number of workers. The runtime image is about 890 MB (`demoparser2` pulls in pandas, polars and pyarrow).
-- `HeaderReader` checks the magic and that the file-info offset (int32 right after it) lies inside the file; a demo cut only in its last few bytes still passes, because the header is intact. Full parsing in M4 will catch it.
+- `HeaderReader` checks the magic and that the file-info offset (int32 right after it) lies inside the file; a demo cut only in its last few bytes still passes, because the header is intact. A demo cut earlier fails this check (`parse_error`), before the full parse: `demoparser2` itself would read such a prefix without an error and return only the rounds in it.
 - Known gap: the worker does not wait for `php`, so it may start before the migrations; a missing table only causes a reconnect, but a demo claimed before migration 005 could not be marked `unknown_map`.
   The fix is a healthcheck on `php` plus `depends_on` (not done).
 
@@ -364,7 +364,8 @@ The scratch scripts are in `worker/spike/` (gitignored).
      `assister_*`, `assistedflash`, and `attacker_*` and `user_*` for every requested player prop. Positions are in the units `setpos` uses; `*_team_num` is the side at that tick (2 = T, 3 = CT).
      A world or self kill has an empty or equal attacker: skip it.
    - `weapon_fire` gives `tick`, `user_*`, `weapon` (`weapon_ak47`, with the prefix), `silenced`. `player_hurt` gives `tick`, `attacker_*`, `user_*`, `weapon`, `dmg_health`, `health`, `hitgroup`.
-   - **`player_blind` does not exist** in these demos (`parse_event` returns an empty list, not a DataFrame). Being flashed comes from the tick prop `flash_duration` (see 2); it exists, but T3 only saw `0.0`, so check a flashed death before relying on it.
+   - **`player_blind` does not exist** in these demos (`parse_event` returns an empty list, not a DataFrame). Being flashed comes from the tick prop `flash_duration` (see 2); it exists, but T3 only saw `0.0`, and T9 confirmed it on a de_dust2 demo: it holds the full duration of the last flash from the hit until the white-out has faded, then drops to `0.0`.
+     So "flashed at death" is `flash_duration > 0` on the tick before the death; a nearly faded flash still counts (tune in T23).
    - **`round_start` and `round_end` are not in `list_game_events()`**, but the parser builds them from entity state when asked:
      `p.parse_event("round_end", other=["team_rounds_total"])` → `tick`, `round`, `winner` (`T`/`CT`), `reason` (`ct_killed`, `bomb_exploded`, …), `ct_team_rounds_total`, `t_team_rounds_total`.
      `round_freeze_end` and `round_announce_match_start` are real events. Without `other=["team_rounds_total"]` the score columns are missing (KeyError).
@@ -392,7 +393,9 @@ The scratch scripts are in `worker/spike/` (gitignored).
      `ct_` and `t_` mean the side at the end.
    - Duration: **the header has no playback ticks or duration** (only `map_name`, `server_name`, `patch_version`, `demo_version_*`, …), so it is
      `(last round_end tick − round_announce_match_start tick) / 64`: `(143014 − 1276) / 64` = 36.9 min on Mirage. (`cs_win_panel_match` ends 193 ticks later.)
-   - Players: `p.parse_player_info()` → `steamid`, `name`, `team_number`, ten rows. `team_number` is the side at the **end** of the match; the side per round comes from `*_team_num` in the events.
+   - Players: `p.parse_player_info()` → `steamid`, `name`, `team_number`, ten rows on the T3 demos, but **an empty table** on the de_dust2 demo used in T9.
+     So the worker takes the players from `p.parse_ticks(["team_num"], ticks=[last round_end tick])` (`steamid`, `name`, `team_num`), which is the side at the **end** of the match; the side per round comes from `*_team_num` in the events.
+   - Round of a death: `parse_event("player_death", other=["total_rounds_played"])`; the round number is that value + 1.
 
 ## Decisions for M4
 
@@ -426,7 +429,7 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   a cause that explains the loss better outranks an aim mistake.
   **`crossfire` (changed by the owner on 2026-12-04):** counts only enemies who hit the player with gunfire (no grenades or fire) while the player had them in sight (`approximate_spotted_by`, D3),
   so a T-side peek into two defenders still counts but spam through a smoke does not; the 1 s window is part of the rule, a named constant in `diagnosis.py`. It is **not trainable**
-  (a decision about where to peek, not aim), so it shows on the duel list and the Hotspots page but has no scenario. Open until T9: whether a smoke really clears `approximate_spotted_by`; check one smoke kill.
+  (a decision about where to peek, not aim), so it shows on the duel list and the Hotspots page but has no scenario. Checked in T9: of 5 kills through smoke (`thrusmoke`) on a de_dust2 demo, 4 had the killer never visible and the fifth was seen before the smoke, so a smoke clears the flag.
   One global set, not adapted to the player's skill: that needs data from many players; a per-user or per-tier table later would not change the worker's or the views' shape (idea in `roadmap.md` → Optional).
 - **D10. A map level is data on `maps`** (decided by the owner on 2026-12-10). A radar is a view from above that drops z, so on a map with floors one (x, y) is two places: de_nuke's game overview file
   switches to a second radar image (`de_nuke_lower`) below z = −495, and B site lies almost under A. Ignoring it would merge deaths from both floors into one grid cell (false patterns) and draw lower deaths on the upper image.
@@ -435,6 +438,13 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   - Every point gets its own level from its own z (`death_z`, `killer_z`, `contact_z`), because the killer can stand on the other floor. `v_death_hotspots` adds a `level` column from `death_z`,
     and a hotspot is a (cell, level) pair. `RadarProjection` stays 2D: both images of a map share `pos_x`, `pos_y` and `scale`, so only the image changes, not the formula.
   - The radar canvas draws one level at a time with a level switch shown only for maps with two levels; the server-rendered list and table name the level, so they stay a full text alternative.
+- **D11. Duel details from the parser (T9, agreed with the owner on 2026-12-10).**
+  - First contact is searched in the last 2 s before the death (`CONTACT_WINDOW_SECONDS`); a killer seen for longer gets contact at the window start. The worker asks the parser only for the ticks of those windows plus the 0.75 s spawn lead (176 ticks per death).
+  - Crosshair offset is measured feet to feet: the eye and head heights (about 64 units each) cancel out. Crouching (eyes about 46) is ignored; T23 checks whether that matters.
+  - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` keeps the item name (`ak47`). Migration 014 (T11) corrects the column comment.
+  - Flashed = `flash_duration > 0` on the tick before the death (Parser facts, 1). It also counts a nearly faded flash; T23 decides whether to require more.
+  - Missing tick data for a player in a duel window is `parse_error`, so the statistics never silently drop duels.
+  - The SteamID64 range lives in three languages (migration 006, `SteamId`, `match.py`); `SteamIdRangeConsistencyTest` fails when they differ. The worker needs it to skip bots (ID 0) before the CHECK would refuse the whole save.
 
 ## Scheduled jobs *(planned)*
 

@@ -204,7 +204,7 @@ src/Service/                  App\Service\*: AuthService (checks e-mail and pass
 docker/                       Dockerfiles, nginx/ (nginx.conf, image with a dev and a prod target), php/ (Dockerfile, entrypoint, duellab.ini),
                               caddy/Caddyfile (production HTTPS and body limit), db/ (Postgres Dockerfile)
 worker/                       Python worker: Dockerfile (stages base, test, runtime), requirements*.txt, constraints.txt,
-                              duellab_worker/ (config, demo_queue, errors, header, maps, worker, main), tests/ (pytest)
+                              duellab_worker/ (config, demo_queue, errors, header, maps, worker, main; not wired in yet: geometry, match, duels, demo_reader), tests/ (pytest)
 bin/migrate.php               CLI: applies pending migrations (and the demo accounts when APP_ENV=dev)
 database/migrations/          NNN_verb_object.sql, run in name order; database/seeds/ holds dev-only data
 docker-compose.yaml           development services

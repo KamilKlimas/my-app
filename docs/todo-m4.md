@@ -256,6 +256,7 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 - [ ] `DuelStore.save(demo_id, ParsedDemo, diagnoses)` in `duellab_worker/`: inside one transaction delete the demo's previous duels and players (re-runs are idempotent), insert players, duels, diagnoses,
   then the existing `mark_ready` conditional `UPDATE … WHERE status = 'processing'`; if it affects 0 rows, roll back everything.
   Deleting the players clears `demos.tracked_steam_id` through its FK: apply the T8b decision here.
+- [ ] **[ASK]** Migration `014`: `COMMENT ON COLUMN duels.victim_weapon` says it is the display name of the weapon in hand (`AK-47`), not the item name (D11).
 - [ ] Progress stages beyond 50 (for example 60 events read, 80 duels computed, 100 ready) and a matching update in the docs; the status page already polls them.
 - [ ] Tests with a fake connection/queue like `test_worker.py` does: success stores everything and marks ready; a `DemoRejected` stores nothing; a database error propagates without a verdict.
 - **Done when:** upload a real demo in the browser, watch it reach `ready`, and `SELECT count(*) FROM duels WHERE demo_id = …` matches the parsed count.

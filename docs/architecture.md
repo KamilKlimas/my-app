@@ -46,7 +46,7 @@ sequenceDiagram
     W->>D: COMMIT
     W->>W: check the file, read the header and the whole demo, diagnose (outside any transaction)
     W->>D: BEGIN
-    W->>D: DELETE duels, upsert demo_players, DELETE players no longer present, INSERT duels and duel_diagnoses
+    W->>D: DELETE duels and skipped_duels, upsert demo_players, DELETE players no longer present, INSERT duels, duel_diagnoses and skipped_duels
     W->>D: UPDATE demos SET status = 'ready', progress = 100, map_id, processed_at, rounds_played, duration_seconds WHERE id = ? AND status = 'processing'
     W->>D: COMMIT (or ROLLBACK when the UPDATE matched 0 rows)
 ```
@@ -301,7 +301,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | GET | `/admin/queue` | ADMIN | processing status | planned |
 | POST | `/admin/queue/{id:\d+}/retry` | ADMIN | retry a failed demo | planned |
 
-## Data model *(`users`, `maps`, `demos`, `demo_players`, `diagnosis_types`, `duels` and `duel_diagnoses` exist, the rest is planned)*
+## Data model *(`users`, `maps`, `demos`, `demo_players`, `diagnosis_types`, `duels`, `duel_diagnoses` and `skipped_duels` exist, the rest is planned)*
 
 | Table | Holds | Foreign keys (ON DELETE, reason) |
 |-------|-------|----------------------------------|
@@ -312,6 +312,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `duels` *(exists)* | round, ticks, victim and killer Steam ID, victim side (`CT`/`T` in that round), position and view at first contact, spawn (contact − 48 ticks), killer position, death position, weapons, measured values (crosshair offset, speed at shot, time to damage, enemies involved), flashed; lost duels of **every** player of the demo (D2). No contact (never visible) = `first_contact_tick`, contact, spawn and crosshair offset all NULL together (`duels_contact_all_or_none`). `trainable` is a generated column (`first_contact_tick IS NOT NULL AND NOT flashed`), so the glossary rule has one home and the worker never writes it. `UNIQUE (demo_id, victim_steam_id, death_tick)` makes re-runs idempotent and its index serves lookups by demo; CHECKs: no self kill, contact ≤ death, angle and value ranges (migration 008) | `demo_id` CASCADE (duels come from the demo); `(demo_id, victim_steam_id)` and `(demo_id, killer_steam_id)` → `demo_players` CASCADE (a duel without its player means nothing; the key also makes both players of this very demo) |
 | `diagnosis_types` *(exists)* | code (CHECK on the six codes, unique; the translation key follows from it), severity (unique, so the primary diagnosis never ties), trainable, `threshold` (NUMERIC > 0, NULL for yes/no rules) and `unit` (`deg`, `u/s`, `ms`, `enemies`), set together or not at all (D9); the six rows are seeded by migration 007 | — |
 | `duel_diagnoses` *(exists)* | measured value per diagnosis, in the type's unit, ≥ 0; NULL exactly for types without a threshold (`flashed`, `not_visible`), kept by the worker because a CHECK cannot read `diagnosis_types`; key `(duel_id, diagnosis_type_id)` (migration 009) | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |
+| `skipped_duels` *(exists)* | lost duels the worker could not measure because tick data in their window was missing (D11): round, death tick, victim and killer Steam ID, `reason` (CHECK `tick_gap`: no player has a row on that tick; `player_missing`: the tick exists without this player) and `missing_tick` (the first tick the measurement needed, ≤ death); key `(demo_id, victim_steam_id, death_tick)` like `duels_one_death`; no self kill (migration 015). Read by nobody yet: an expert panel on the demo page | `demo_id` CASCADE; `(demo_id, victim_steam_id)` and `(demo_id, killer_steam_id)` → `demo_players` CASCADE, as in `duels` |
 | `training_sets` | name, created time | `user_id` CASCADE; `map_id` RESTRICT |
 | `training_set_items` | position in the set | `training_set_id` CASCADE; `duel_id` CASCADE (a scenario without its duel is empty) |
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
@@ -326,10 +327,10 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 - Referential actions in use: `demos.user_id` CASCADE (deleting an account removes its demos), `demos.map_id` RESTRICT (a map that has demos cannot be deleted), `demo_players.demo_id` CASCADE,
   and `demos_tracked_player_fk` with `ON DELETE SET NULL (tracked_steam_id)`: the column list (PostgreSQL 15+) clears only the override; a plain SET NULL would also try to null `demos.id`.
   `duels.demo_id`, `duels_victim_fk` and `duels_killer_fk` CASCADE (deleting a demo removes its players and duels along both paths; RESTRICT, checked at once, could block that depending on the order),
-  `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT. Each FK has its reason in a comment in the migration.
+  `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT, `skipped_duels` CASCADE on all three, like `duels`. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`, `015_create_skipped_duels`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 
@@ -455,7 +456,10 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   - Crosshair offset is measured feet to feet: the eye and head heights (about 64 units each) cancel out. Crouching (eyes about 46) is ignored; T23 checks whether that matters.
   - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` keeps the item name (`ak47`). Migration 014 says so in the column comments.
   - Flashed = `flash_duration > 0` on the tick before the death (Parser facts, 1). It also counts a nearly faded flash; T23 decides whether to require more.
-  - Missing tick data for a player in a duel window is `parse_error`, so the statistics never silently drop duels.
+  - Missing tick data in a duel window skips **that duel only** (owner, 2026-12-10, T12a; until then it failed the whole demo as `parse_error`). The demo still becomes `ready`, and the duel goes to `skipped_duels`
+    with a reason code and the first missing tick, so nothing disappears silently and a later expert panel can show it without cluttering the page. Any row the measurement needs counts (contact search, spawn, shots, hits, weapon and flash before the death):
+    nothing is filled in from neighbouring ticks, because an invented contact or speed would look like a measurement. `tick_gap` = no player has a row on that tick (a server hitch: `ks-vs-mana-m1-dust2.dem` lacks ticks 65583–65632, one of 117 duels skipped);
+    `player_missing` = the tick exists without this player. There is no demo-level limit: a demo with most ticks missing becomes `ready` with most duels skipped, and the skipped list says why.
   - The SteamID64 range lives in three languages (migration 006, `SteamId`, `match.py`); `SteamIdRangeConsistencyTest` fails when they differ. The worker needs it to skip bots (ID 0) before the CHECK would refuse the whole save.
 
 ## Scheduled jobs *(planned)*

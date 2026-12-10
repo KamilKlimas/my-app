@@ -29,6 +29,7 @@ PARSED = ParsedDemo(
         rounds_played=22, duration_seconds=2400, start_tick=0,
     ),
     duels=(UNSEEN_DUEL,),
+    skipped=(),
 )
 THRESHOLDS = Thresholds(crosshair_off_deg=8.0, moving_shot_speed=100.0, slow_reaction_ms=400.0, crossfire_enemies=2.0)
 
@@ -283,5 +284,5 @@ def test_stored_result_is_logged_as_ready_with_its_duel_count(caplog):
         build(FakeQueue(), dust2()).process(DEMO)
 
     assert "result dropped" not in caplog.text
-    assert "demo 7: 1 duels, transaction" in caplog.text
+    assert "demo 7: 1 duels, 0 skipped for missing ticks, transaction" in caplog.text
     assert "demo 7: ready" in caplog.text

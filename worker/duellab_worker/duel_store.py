@@ -5,7 +5,7 @@ import psycopg
 
 from duellab_worker.demo_reader import ParsedDemo
 from duellab_worker.diagnosis import Diagnosis
-from duellab_worker.duels import LostDuel
+from duellab_worker.duels import LostDuel, SkippedDuel
 from duellab_worker.match import DemoPlayer, MatchFacts
 
 DUEL_COLUMNS = (
@@ -31,6 +31,17 @@ INSERT_DIAGNOSIS = (
     "INSERT INTO duel_diagnoses (duel_id, diagnosis_type_id, measured_value) "
     "SELECT %s, id, %s FROM diagnosis_types WHERE code = %s"
 )
+INSERT_SKIPPED = (
+    "INSERT INTO skipped_duels (demo_id, round_number, victim_steam_id, killer_steam_id, death_tick, reason, missing_tick) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s)"
+)
+
+
+def skipped_row(demo_id: int, skipped: SkippedDuel) -> tuple[Any, ...]:
+    return (
+        demo_id, skipped.round_number, skipped.victim_steam_id, skipped.killer_steam_id,
+        skipped.death_tick, skipped.reason, skipped.missing_tick,
+    )
 
 
 def player_row(demo_id: int, player: DemoPlayer) -> tuple[Any, ...]:
@@ -80,9 +91,12 @@ class DuelStore:
     ) -> bool:
         with self._connection.transaction():
             self._connection.execute("DELETE FROM duels WHERE demo_id = %s", (demo_id,))
+            self._connection.execute("DELETE FROM skipped_duels WHERE demo_id = %s", (demo_id,))
             self._replace_players(demo_id, parsed.facts.players)
             for duel, found in zip(parsed.duels, diagnoses, strict=True):
                 self._insert_duel(demo_id, duel, found)
+            with self._connection.cursor() as cursor:
+                cursor.executemany(INSERT_SKIPPED, [skipped_row(demo_id, skipped) for skipped in parsed.skipped])
             if self._mark_ready(demo_id, map_id, parsed.facts):
                 return True
             raise psycopg.Rollback()

@@ -1,7 +1,6 @@
 import pytest
 
-from duellab_worker.duels import TickIndex, is_gunfire, lookback_ticks, lost_duels
-from duellab_worker.errors import PARSE_ERROR, DemoRejected
+from duellab_worker.duels import PLAYER_MISSING, TICK_GAP, SkippedDuel, TickIndex, is_gunfire, lookback_ticks, lost_duels
 from duellab_worker.geometry import Point
 
 VICTIM = 76561198000000001
@@ -14,10 +13,12 @@ TEAMS = {VICTIM: 3, TEAMMATE: 3, KILLER: 2, SECOND_ENEMY: 2}
 FEET = {VICTIM: (0.0, 0.0, 0.0), TEAMMATE: (0.0, -200.0, 0.0), KILLER: (1000.0, 0.0, 0.0), SECOND_ENEMY: (0.0, 1000.0, 0.0)}
 
 
-def tick_rows(overrides=lambda tick, steam_id: {}):
+def tick_rows(overrides=lambda tick, steam_id: {}, missing=lambda tick, steam_id: False):
     rows = []
     for tick in range(DEATH - lookback_ticks(), DEATH + 1):
         for steam_id, team in TEAMS.items():
+            if missing(tick, steam_id):
+                continue
             x, y, z = FEET[steam_id]
             row = {
                 "tick": tick, "steamid": steam_id, "team_num": team, "X": x, "Y": y, "Z": z,
@@ -52,9 +53,9 @@ def hurt(tick, attacker, target=VICTIM, weapon="ak47"):
 
 
 def only_duel(ticks, deaths=None, fires=(), hurts=(), start_tick=0):
-    duels = lost_duels(deaths or [death()], ticks, fires, hurts, PLAYERS, start_tick)
-    assert len(duels) == 1
-    return duels[0]
+    scan = lost_duels(deaths or [death()], ticks, fires, hurts, PLAYERS, start_tick)
+    assert len(scan.duels) == 1
+    return scan.duels[0]
 
 
 def test_lookback_covers_the_contact_window_and_the_spawn_lead():
@@ -224,26 +225,60 @@ def test_hit_records_gunfire_and_whether_the_victim_saw_the_attacker():
     ids=["teamkill", "suicide", "world", "bot", "not_a_player"],
 )
 def test_deaths_that_are_not_lost_duels_are_skipped(not_a_duel):
-    assert lost_duels([not_a_duel], tick_rows(), [], [], PLAYERS, start_tick=0) == ()
+    assert lost_duels([not_a_duel], tick_rows(), [], [], PLAYERS, start_tick=0).duels == ()
 
 
 def test_deaths_before_the_match_start_are_skipped():
-    assert lost_duels([death()], tick_rows(), [], [], PLAYERS, start_tick=DEATH + 1) == ()
+    assert lost_duels([death()], tick_rows(), [], [], PLAYERS, start_tick=DEATH + 1).duels == ()
 
 
 def test_duels_come_out_in_death_order():
     early = death(tick=DEATH - 10, user_steamid=str(TEAMMATE))
 
-    duels = lost_duels([death(), early], tick_rows(), [], [], PLAYERS, start_tick=0)
+    duels = lost_duels([death(), early], tick_rows(), [], [], PLAYERS, start_tick=0).duels
 
     assert [duel.victim_steam_id for duel in duels] == [TEAMMATE, VICTIM]
 
 
-def test_missing_tick_data_is_a_parse_error():
-    with pytest.raises(DemoRejected) as raised:
-        lost_duels([death()], TickIndex([]), [], [], PLAYERS, start_tick=0)
+def test_complete_tick_data_skips_nothing():
+    assert lost_duels([death()], tick_rows(), [], [], PLAYERS, start_tick=0).skipped == ()
 
-    assert raised.value.code == PARSE_ERROR
+
+def test_a_tick_recorded_for_nobody_in_the_window_skips_the_duel_as_a_tick_gap():
+    scan = lost_duels([death()], tick_rows(missing=lambda tick, steam_id: tick == DEATH - 50), [], [], PLAYERS, start_tick=0)
+
+    assert scan.duels == ()
+    assert scan.skipped == (SkippedDuel(4, DEATH, VICTIM, KILLER, TICK_GAP, DEATH - 50),)
+
+
+def test_a_player_absent_from_a_recorded_tick_skips_the_duel_as_player_missing():
+    ticks = tick_rows(missing=lambda tick, steam_id: tick == DEATH - 1 and steam_id == VICTIM)
+
+    skipped = lost_duels([death()], ticks, [], [], PLAYERS, start_tick=0).skipped
+
+    assert [(duel.reason, duel.missing_tick) for duel in skipped] == [(PLAYER_MISSING, DEATH - 1)]
+
+
+def test_the_skip_names_the_first_tick_the_measurement_needed():
+    ticks = tick_rows(missing=lambda tick, steam_id: DEATH - 60 <= tick <= DEATH - 10)
+
+    assert lost_duels([death()], ticks, [], [], PLAYERS, start_tick=0).skipped[0].missing_tick == DEATH - 60
+
+
+def test_a_gap_before_the_contact_window_skips_nothing():
+    ticks = tick_rows(missing=lambda tick, steam_id: tick < DEATH - 128)
+
+    assert len(lost_duels([death()], ticks, [], [], PLAYERS, start_tick=0).duels) == 1
+
+
+def test_other_duels_survive_when_one_is_skipped():
+    early = death(tick=DEATH - 10, user_steamid=str(TEAMMATE))
+    ticks = tick_rows(missing=lambda tick, steam_id: tick == DEATH - 5)
+
+    scan = lost_duels([death(), early], ticks, [], [], PLAYERS, start_tick=0)
+
+    assert [duel.victim_steam_id for duel in scan.duels] == [TEAMMATE]
+    assert [duel.victim_steam_id for duel in scan.skipped] == [VICTIM]
 
 
 @pytest.mark.parametrize("weapon", ["weapon_ak47", "ak47", "m4a1", "weapon_usp_silencer", "awp"])

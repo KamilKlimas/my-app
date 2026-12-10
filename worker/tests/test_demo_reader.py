@@ -72,6 +72,15 @@ def test_reader_returns_the_match_facts_and_the_duels_after_the_match_start():
     assert [duel.death_tick for duel in parsed.duels] == [DEATH]
 
 
+def test_a_recording_gap_in_a_death_window_skips_that_duel_and_the_demo_still_reads():
+    parser = FakeParser()
+    parser._ticks = parser._ticks[parser._ticks["tick"] != DEATH - 1]
+
+    parsed = read(parser)
+
+    assert (parsed.duels, [duel.death_tick for duel in parsed.skipped]) == ((), [DEATH])
+
+
 def test_players_and_their_sides_come_from_the_ticks_of_the_last_round_end():
     parser = FakeParser()
 

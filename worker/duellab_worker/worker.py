@@ -111,7 +111,10 @@ class Worker:
         diagnoses = [diagnose(duel, thresholds) for duel in parsed.duels]
         started = time.monotonic()
         stored = self._store.save(demo.id, map_id, parsed, diagnoses)
-        log.info("demo %d: %d duels, transaction %.2f s", demo.id, len(parsed.duels), time.monotonic() - started)
+        log.info(
+            "demo %d: %d duels, %d skipped for missing ticks, transaction %.2f s",
+            demo.id, len(parsed.duels), len(parsed.skipped), time.monotonic() - started,
+        )
         return stored
 
     def _read_map(self, demo: ClaimedDemo, path: Path) -> int:

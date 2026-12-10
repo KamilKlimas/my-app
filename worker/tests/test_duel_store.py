@@ -1,5 +1,5 @@
-from duellab_worker.duel_store import DUEL_COLUMNS, duel_row, player_row
-from duellab_worker.duels import Contact, Hit, LostDuel, View
+from duellab_worker.duel_store import DUEL_COLUMNS, duel_row, player_row, skipped_row
+from duellab_worker.duels import TICK_GAP, Contact, Hit, LostDuel, SkippedDuel, View
 from duellab_worker.geometry import Point
 from duellab_worker.match import DemoPlayer
 
@@ -64,6 +64,12 @@ def test_enemies_involved_counts_the_killer_and_each_other_attacker_once():
 
 def test_enemies_involved_is_one_when_nobody_else_hit():
     assert duel_row(DEMO_ID, duel())["enemies_involved"] == 1
+
+
+def test_skipped_row_follows_the_insert_column_order():
+    skipped = SkippedDuel(round_number=11, death_tick=65_600, victim_steam_id=VICTIM, killer_steam_id=KILLER, reason=TICK_GAP, missing_tick=65_583)
+
+    assert skipped_row(DEMO_ID, skipped) == (DEMO_ID, 11, VICTIM, KILLER, 65_600, TICK_GAP, 65_583)
 
 
 def test_player_row_follows_the_upsert_column_order():

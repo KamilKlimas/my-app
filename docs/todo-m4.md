@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **015**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **016**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -275,7 +275,10 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 - **Done when:** upload a real demo in the browser, watch it reach `ready`, and `SELECT count(*) FROM duels WHERE demo_id = …` matches the parsed count.
 
 ### T12. Resources  **[ASK]**
-- [ ] Production `mem_limit` of the worker is 256 m and `stop_grace_period` is short (M3 sized them for the header only). Set them from the T3 numbers (reference: up to about 1.4 GiB, so `mem_limit: 2g`)
+- [x] Done 2026-12-10 (`9caff99`): `DemoReader.read_duels` on the biggest accepted demo (297 MiB) takes 21 s on one CPU; RSS 770 MiB includes the mapped file, the parse passes at 512m and is killed at 384m.
+  Production: `mem_limit: 1g`, `memswap_limit: 1g`, `stop_grace_period: 60s`, at most two workers (documented, compose has no cap); dev stays without a limit. Numbers in `architecture.md` → Worker, `deployment.md` → RAM.
+  Checked with `docker run --memory 1g`, not with the whole production stack. Found the missing-ticks bug (T12a).
+- [x] Production `mem_limit` of the worker is 256 m and `stop_grace_period` is short (M3 sized them for the header only). Set them from the T3 numbers (reference: up to about 1.4 GiB, so `mem_limit: 2g`)
   in `compose.production.yaml` and note the dev setting; cap the number of worker replicas at 1–2. Record the numbers in `architecture.md` → Worker → Resources.
 - **Done when:** the biggest demo you have parses in the production-like container without being OOM-killed.
 
@@ -283,9 +286,9 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 - [ ] Found in T12 (2026-12-10): `ks-vs-mana-m1-dust2.dem` (a real ESL demo) ends as `parse_error` ("no tick data for a player at tick 65583").
   The file is fine: the recording lacks **whole ticks**, no player has a row there, while the ticks around are complete (14 empty of about 17 500 requested ticks, all in round 11, ticks 65583–65632, about 0.8 s;
   no partial ticks, no disconnect events; most likely a server hitch). `faze-vs-spirit-m1-dust2.dem` has none. `TickIndex.get` raises `DemoRejected` for a missing row, so one gap rejects the whole match.
-- [ ] Decide what a missing tick means (for example: skip it in the contact search and the speed/hit lookups, fall back to the nearest earlier tick for the weapon and flash at `death_tick − 1`,
-  or drop only the affected duel) and record it in `architecture.md` → Parser facts / D3. A demo where most ticks are missing should still fail.
-- [ ] pytest: a death whose window has an empty tick still gives a duel; contact found after a gap; a missing row at `death_tick − 1`.
+- [ ] Decided by the owner (2026-12-10): a duel whose window lacks any tick row it needs is **skipped**, not filled in from neighbouring ticks, and the demo still becomes `ready` (no demo-level limit).
+  Every skipped duel is stored with a reason code (`tick_gap`, `player_missing`) and the first missing tick in a new table `skipped_duels` (**[ASK]** migration `015`), for a later expert panel (T18a). Recorded in `architecture.md` → D11.
+- [ ] pytest: a tick recorded for nobody skips the duel as `tick_gap`; a player absent from a recorded tick as `player_missing`; the first missing tick is named; a gap before the contact window skips nothing; other duels survive; the reader still returns the demo.
 - **Done when:** `ks-vs-mana-m1-dust2.dem` reaches `ready` with sensible duels; worker pytest green.
 
 ---
@@ -342,6 +345,10 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - [ ] Remove the mock `match`, `verdict`, `metrics` constants per D8: the header line shows rounds, score and **match duration** (`demos.duration_seconds`, formatted with the ICU number/duration the translator already offers or a small helper),
   no game mode and no "parsed in". Delete the lang keys only the dropped fields used, in both files; every new text is a key in both lang files.
 - **Done when (curl with a session cookie):** own demo 200; `/demos/abc` 404; someone else's 404; processing/failed 404; `?duel=abc` 400; `?duel=<foreign id>` 404; counts equal `SELECT count(*)`.
+
+### T18a. Expert panel: skipped duels  (optional, after T18)
+- [ ] A collapsed panel on `/demos/{id}` (`<details>`, so it stays out of the way) listing `skipped_duels` of the tracked player: round, reason (`skipped.reason.<code>` in both lang files) and the missing tick,
+  plus a count of skipped duels of all players. Read through the duel repository with the same ownership condition. Owner's wish (2026-12-10): hidden from a casual user, there for the curious one.
 
 ### T19. `/demos` stats and outcome filter
 - [ ] Stats cards from `DemoService` (T15); `?outcome=` becomes real through `demo_players.score_own/score_enemy` of the tracked player; demos without a tracked player or score are neither win nor loss (as today).

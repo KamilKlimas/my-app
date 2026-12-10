@@ -5,7 +5,7 @@ from typing import Any, Callable
 
 from demoparser2 import DemoParser
 
-from duellab_worker.duels import LostDuel, Row, TickIndex, lookback_ticks, lost_duels
+from duellab_worker.duels import LostDuel, Row, SkippedDuel, TickIndex, lookback_ticks, lost_duels
 from duellab_worker.errors import PARSE_ERROR, DemoRejected
 from duellab_worker.match import MatchFacts, match_facts, match_start_tick
 
@@ -20,6 +20,7 @@ TICK_PROPS = [
 class ParsedDemo:
     facts: MatchFacts
     duels: tuple[LostDuel, ...]
+    skipped: tuple[SkippedDuel, ...]
 
 
 class DemoReader:
@@ -42,7 +43,7 @@ def parse_demo(parser: Any) -> ParsedDemo:
     all_deaths = records(parser.parse_event("player_death", player=DEATH_PROPS, other=["total_rounds_played"]))
     deaths = [row for row in all_deaths if int(row["tick"]) >= start]
     ticks = TickIndex(records(parser.parse_ticks(TICK_PROPS, ticks=window_ticks(deaths))))
-    duels = lost_duels(
+    scan = lost_duels(
         deaths,
         ticks,
         records(parser.parse_event("weapon_fire")),
@@ -50,7 +51,7 @@ def parse_demo(parser: Any) -> ParsedDemo:
         frozenset(player.steam_id for player in facts.players),
         start,
     )
-    return ParsedDemo(facts=facts, duels=duels)
+    return ParsedDemo(facts=facts, duels=scan.duels, skipped=scan.skipped)
 
 
 def window_ticks(deaths: Iterable[Row]) -> list[int]:

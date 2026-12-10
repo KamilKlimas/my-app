@@ -4,7 +4,6 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from duellab_worker.errors import PARSE_ERROR, DemoRejected
 from duellab_worker.geometry import (
     Point,
     crosshair_offset_deg,
@@ -23,8 +22,17 @@ NOT_GUNFIRE = frozenset(
     {"", "world", "c4", "hegrenade", "flashbang", "smokegrenade", "molotov", "incgrenade", "decoy", "inferno"}
 )
 SIDES = {TEAM_T: "T", TEAM_CT: "CT"}
+TICK_GAP = "tick_gap"
+PLAYER_MISSING = "player_missing"
 
 Row = Mapping[str, Any]
+
+
+class MissingTickData(Exception):
+    def __init__(self, tick: int, reason: str) -> None:
+        super().__init__(f"{reason} at tick {tick}")
+        self.tick = tick
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -72,6 +80,22 @@ class LostDuel:
         return len({self.killer_steam_id} | {hit.attacker_steam_id for hit in self.hits})
 
 
+@dataclass(frozen=True)
+class SkippedDuel:
+    round_number: int
+    death_tick: int
+    victim_steam_id: int
+    killer_steam_id: int
+    reason: str
+    missing_tick: int
+
+
+@dataclass(frozen=True)
+class DuelScan:
+    duels: tuple[LostDuel, ...]
+    skipped: tuple[SkippedDuel, ...]
+
+
 def lookback_ticks() -> int:
     return seconds_to_ticks(CONTACT_WINDOW_SECONDS + SPAWN_LEAD_SECONDS)
 
@@ -84,11 +108,12 @@ def is_gunfire(weapon: str) -> bool:
 class TickIndex:
     def __init__(self, rows: Iterable[Row]) -> None:
         self._rows = {(int(row["tick"]), int(row["steamid"])): row for row in rows}
+        self._ticks = {tick for tick, _ in self._rows}
 
     def get(self, tick: int, steam_id: int) -> Row:
         row = self._rows.get((tick, steam_id))
         if row is None:
-            raise DemoRejected(PARSE_ERROR, f"no tick data for a player at tick {tick}")
+            raise MissingTickData(tick, PLAYER_MISSING if tick in self._ticks else TICK_GAP)
         return row
 
     def sees(self, tick: int, watcher: int, target: int) -> bool:
@@ -103,15 +128,18 @@ def lost_duels(
     hurts: Iterable[Row],
     players: frozenset[int],
     start_tick: int,
-) -> tuple[LostDuel, ...]:
+) -> DuelScan:
     fires_by_player = _group_by_player(fires, "user_steamid")
     hurts_by_victim = _group_by_player(hurts, "user_steamid")
-    duels = []
+    duels, skipped = [], []
     for death in sorted(deaths, key=lambda row: int(row["tick"])):
-        if _is_duel(death, players, start_tick):
-            victim = int(death["user_steamid"])
-            duels.append(_lost_duel(death, ticks, fires_by_player[victim], hurts_by_victim))
-    return tuple(duels)
+        if not _is_duel(death, players, start_tick):
+            continue
+        try:
+            duels.append(_lost_duel(death, ticks, fires_by_player[int(death["user_steamid"])], hurts_by_victim))
+        except MissingTickData as missing:
+            skipped.append(_skipped(death, missing))
+    return DuelScan(tuple(duels), tuple(skipped))
 
 
 def _is_duel(death: Row, players: frozenset[int], start_tick: int) -> bool:
@@ -146,6 +174,17 @@ def _lost_duel(death: Row, ticks: TickIndex, fires: list[Row], hurts_by_victim: 
         time_to_damage_ms=_time_to_damage(hurts_by_victim[killer], victim, contact_tick, tick),
         flashed=float(ticks.get(tick - 1, victim).get("flash_duration") or 0.0) > 0.0,
         hits=_hits(ticks, hurts_by_victim[victim], victim, tick),
+    )
+
+
+def _skipped(death: Row, missing: MissingTickData) -> SkippedDuel:
+    return SkippedDuel(
+        round_number=int(death["total_rounds_played"]) + 1,
+        death_tick=int(death["tick"]),
+        victim_steam_id=int(death["user_steamid"]),
+        killer_steam_id=int(death["attacker_steamid"]),
+        reason=missing.reason,
+        missing_tick=missing.tick,
     )
 
 

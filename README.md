@@ -156,8 +156,8 @@ potem `UPDATE users SET role = 'ADMIN' WHERE LOWER(email) = LOWER('<e-mail>');` 
 
 Hasło jest publiczne, więc służy tylko do demo. W bazie leży wyłącznie jego hash.
 Seed dodaje też graczy i około 20 przegranych pojedynków z diagnozami do gotowych dem (de_mirage i de_inferno nightowla, de_nuke admina),
-żeby widoki `v_tracked_duels` i `v_death_hotspots` miały dane bez prawdziwego parsowania. Steam ID ustawia tylko, gdy konto go nie ma,
-więc po wyczyszczeniu go na `/account` następny start `php` wpisze je znowu (tylko na dev).
+żeby widoki `v_tracked_duels` i `v_death_hotspots` miały dane bez prawdziwego parsowania. Steam ID dostaje konto tylko przy tworzeniu,
+więc wyczyszczone na `/account` zostaje puste także po restarcie `php` (z powrotem: wpisz je na `/account`).
 
 Szybki sprawdzian po starcie: zaloguj się kontem demo na http://localhost:8080, wgraj plik `.dem` na `/demos`; wiersz pojawi się jako „W kolejce” i po chwili zmieni się na „Gotowe” z nazwą mapy.
 Demo weź własne (z folderu `game/csgo/replays` w CS2) albo mecz z HLTV. Plik `tests/Unit/Fixture/valid.dem` przechodzi kontrole uploadu, ale kończy jako „Błąd” (`parse_error`), więc pokazuje ścieżkę porażki.

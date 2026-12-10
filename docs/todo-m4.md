@@ -208,7 +208,8 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
   **[ASK]** Migration `012_add_map_levels.sql` (skill `db-change`): `maps` gets `lower_level_max_z DOUBLE PRECISION NULL` and `lower_radar_image_path TEXT NULL`
   (a CHECK that the image path needs the limit), `UPDATE` de_nuke to −495, and `CREATE OR REPLACE VIEW v_death_hotspots` with a `level` column at the end
   (0 = default, 1 = lower; `death_z < lower_level_max_z`, so the view joins `maps`). Comments say where −495 comes from.
-- [ ] Seed: at least two de_nuke deaths of admin on the lower level (z about −750, under the upper-level cell of an existing death), so the split is visible without a real parse.
+- [x] Done 2026-12-10 (`c59fa13`): rounds 5 and 11, z −750, cell (2, −3) under round 3; the GROUP BY splits that cell into level 0 and level 1 (2 + 2); 25 duels, 31 diagnoses.
+  Seed: at least two de_nuke deaths of admin on the lower level (z about −750, under the upper-level cell of an existing death), so the split is visible without a real parse.
 - **Done when (D10):** `SELECT map_id, cell_x, cell_y, level, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` shows the lower deaths in their own group; other maps all have level 0.
 - [ ] Re-parse keeps the manual player choice: `demos_tracked_player_fk` is `ON DELETE SET NULL`, so T11's "delete the demo's players, insert again" silently clears `demos.tracked_steam_id`.
   Decide in T11 (keep the value and set it again in the same transaction, or accept the loss) and record it in `architecture.md`.

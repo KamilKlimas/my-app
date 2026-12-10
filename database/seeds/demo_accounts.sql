@@ -1,6 +1,7 @@
-INSERT INTO users (email, name, password_hash, role) VALUES
-    ('nightowl@example.com', 'nightowl', '$2y$10$P127awy6qe45oy7UWf.35Oyq/7pb560HHrpA7sec2JXX84svlOSmK', 'USER'),
-    ('admin@example.com',    'admin',    '$2y$10$/Kuk7i3bDqr3EibsEhtzFuO4ld60IY9TBRmGb8bOz9fMhFB7SiIcO', 'ADMIN')
+-- Invented SteamID64s, set only when the account is created, so clearing one on /account survives a restart.
+INSERT INTO users (email, name, password_hash, role, steam_id) VALUES
+    ('nightowl@example.com', 'nightowl', '$2y$10$P127awy6qe45oy7UWf.35Oyq/7pb560HHrpA7sec2JXX84svlOSmK', 'USER',  76561198000000101),
+    ('admin@example.com',    'admin',    '$2y$10$/Kuk7i3bDqr3EibsEhtzFuO4ld60IY9TBRmGb8bOz9fMhFB7SiIcO', 'ADMIN', 76561198000000201)
 ON CONFLICT ((LOWER(email))) DO NOTHING;
 
 INSERT INTO demos (user_id, map_id, file_path, status, progress, error_code, played_at, uploaded_at, processed_at)
@@ -15,16 +16,6 @@ JOIN users u ON LOWER(u.email) = d.email
 LEFT JOIN maps m ON m.name = d.map_name
 ORDER BY d.file_path
 ON CONFLICT (file_path) DO NOTHING;
-
--- Invented SteamID64s. An UPDATE, not part of the INSERT above, so volumes created before
--- the accounts had Steam IDs get them too; "IS NULL" leaves an ID the user changed alone.
-UPDATE users SET steam_id = s.steam_id
-FROM (VALUES
-    ('nightowl@example.com', 76561198000000101),
-    ('admin@example.com',    76561198000000201)
-) AS s (email, steam_id)
-WHERE LOWER(users.email) = s.email
-  AND users.steam_id IS NULL;
 
 -- The ten players of each ready demo. team_number is the side at the end (2 = T, 3 = CT);
 -- nightowl loses de_mirage 13:16 and wins de_inferno 13:9, admin wins de_nuke 13:11.

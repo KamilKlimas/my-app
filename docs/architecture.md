@@ -309,7 +309,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
 | `cron_runs` | job name, start, end, status, message | — |
 
-- Views (D4), two layers:
+- Views (D4), two layers, both exist (migrations 010 and 011); nothing reads them yet (`DuelRepository` in T15, `HotspotRepository` in T16):
   - `v_tracked_duels`: the duels of the tracked player of each `ready` demo, joined with the demo, its user and map. The only place that knows who "me" is: `victim_steam_id = COALESCE(demos.tracked_steam_id, users.steam_id)`.
     The duel list of one demo reads it too.
   - `v_death_hotspots`: on top of it, **one row per duel** with grid cell (256 units, D7), side, upload date, trainable and primary diagnosis (highest severity). It is not pre-aggregated:
@@ -321,7 +321,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
   `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 

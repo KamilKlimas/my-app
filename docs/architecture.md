@@ -426,6 +426,13 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   so a T-side peek into two defenders still counts but spam through a smoke does not; the 1 s window is part of the rule, a named constant in `diagnosis.py`. It is **not trainable**
   (a decision about where to peek, not aim), so it shows on the duel list and the Hotspots page but has no scenario. Open until T9: whether a smoke really clears `approximate_spotted_by`; check one smoke kill.
   One global set, not adapted to the player's skill: that needs data from many players; a per-user or per-tier table later would not change the worker's or the views' shape (idea in `roadmap.md` → Optional).
+- **D10. A map level is data on `maps`** (decided by the owner on 2026-12-10). A radar is a view from above that drops z, so on a map with floors one (x, y) is two places: de_nuke's game overview file
+  switches to a second radar image (`de_nuke_lower`) below z = −495, and B site lies almost under A. Ignoring it would merge deaths from both floors into one grid cell (false patterns) and draw lower deaths on the upper image.
+  - `maps` gets a lower-level limit (z below it = lower level; −495 for de_nuke, NULL = one level) and a lower radar image path. Data, not `if de_nuke` in code, for the reason of D9: one home for the number,
+    read by the view and PHP, and the M6 admin map form can set it for another map with floors.
+  - Every point gets its own level from its own z (`death_z`, `killer_z`, `contact_z`), because the killer can stand on the other floor. `v_death_hotspots` adds a `level` column from `death_z`,
+    and a hotspot is a (cell, level) pair. `RadarProjection` stays 2D: both images of a map share `pos_x`, `pos_y` and `scale`, so only the image changes, not the formula.
+  - The radar canvas draws one level at a time with a level switch shown only for maps with two levels; the server-rendered list and table name the level, so they stay a full text alternative.
 
 ## Scheduled jobs *(planned)*
 

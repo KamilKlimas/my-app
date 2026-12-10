@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **008**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **012**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -187,9 +187,9 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
 - [x] Extend `database/seeds/demo_accounts.sql` (or a second dev seed) with players, a tracked player and ~20 duels with diagnoses on two of the seed demos, so the pages have data without a real parse.
   Done: three ready demos (de_mirage, de_inferno of nightowl, de_nuke of admin), 10 players each, 23 duels, 28 diagnoses; Steam IDs `76561198000000101` and `…201`.
   The seed demos were uploaded on 2026-10-07, so a "last 30 days" period filter (T16/T20) shows nothing for them: keep that in mind when choosing the default period.
-- [ ] **URGENT** A migration `012_update_map_calibration.sql` with `UPDATE maps …` for de_ancient, de_anubis and de_dust2 after comparing to the game's overview files (open item from M1).
-  The values in `003` (ancient −2953/2164/5.00, anubis −2796/3328/5.22, dust2 −2476/3239/4.40) match the published CS2 overview values, but nobody has checked them against the files yet.
-  On the machine with CS2: read `pos_x`, `pos_y`, `scale` from `game/csgo/resource/overviews/<map>.txt` for all six maps, before or together with T8a. Write `012` only if a value differs.
+- [x] Map calibration checked 2026-12-10, **no `012` needed**: `pos_x`, `pos_y`, `scale` in `003` equal the game's `resource/overviews/<map>.txt` for all six maps.
+  In CS2 those files are not on disk but inside `game/csgo/pak01_dir.vpk` (read with a throwaway VPK script outside the repo, or Source 2 Viewer).
+  The files also give bombsite and spawn markers as 0–1 fractions of the image (for the T8a check) and two levels for de_nuke (see T8b).
 - **Done when:** `SELECT user_id, map_id, cell_x, cell_y, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` returns plausible clusters; the view is something you can read aloud at the demo (criterion 25).
 
 ### T8a. Bundle the six radar images  (D6; the migration is **[ASK]**)
@@ -197,8 +197,27 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
   `public/images/radars/de_ancient.webp`, `de_anubis`, `de_dust2`, `de_inferno`, `de_mirage`, `de_nuke` (WebP, **1024 × 1024**, the radar from the game's overview files, used for this coursework; say so in the README).
 - [ ] Migration `013_set_radar_images.sql`: `UPDATE maps SET radar_image_path = 'images/radars/<name>.webp' WHERE name = '<name>'` for the six maps (path relative to `public/`, no leading slash;
   M6's admin upload may store its files elsewhere, so keep the column's meaning "relative to `public/`" in a `COMMENT`).
-- [ ] Check each image against its calibration (`pos_x`, `pos_y`, `scale`, formula in T14) with one known in-game position (for example a bombsite marker) before trusting it; fix a wrong value in `012`.
+  D10: a seventh image `de_nuke_lower.webp`, and the same migration sets `maps.lower_radar_image_path` for de_nuke.
+- [ ] Check each image against its calibration (`pos_x`, `pos_y`, `scale`, formula in T14) with one known in-game position (for example a bombsite marker) before trusting it; a wrong value needs a new migration.
 - **Done when:** `SELECT name, radar_image_path FROM maps` shows six paths, each file is served by nginx (`curl -I /images/radars/de_mirage.webp` → 200), and a known spot lands where it should.
+
+### T8b. Fixes from the review after T8  (2026-12-10)
+- [x] de_nuke has two radar levels: the overview file switches to `de_nuke_lower` below z = −495 (`verticalsections`). Decided 2026-12-10 (D10): the level is data on `maps`,
+  each point gets its level from its own z, a hotspot is a (cell, level) pair, the canvas has a level switch. Built by the next three items and noted in T8a, T16, T22.
+- [ ] **[ASK]** Migration `012_add_map_levels.sql` (skill `db-change`): `maps` gets `lower_level_max_z DOUBLE PRECISION NULL` and `lower_radar_image_path TEXT NULL`
+  (a CHECK that the image path needs the limit), `UPDATE` de_nuke to −495, and `CREATE OR REPLACE VIEW v_death_hotspots` with a `level` column at the end
+  (0 = default, 1 = lower; `death_z < lower_level_max_z`, so the view joins `maps`). Comments say where −495 comes from.
+- [ ] Seed: at least two de_nuke deaths of admin on the lower level (z about −750, under the upper-level cell of an existing death), so the split is visible without a real parse.
+- **Done when (D10):** `SELECT map_id, cell_x, cell_y, level, count(*) FROM v_death_hotspots GROUP BY 1,2,3,4` shows the lower deaths in their own group; other maps all have level 0.
+- [ ] Re-parse keeps the manual player choice: `demos_tracked_player_fk` is `ON DELETE SET NULL`, so T11's "delete the demo's players, insert again" silently clears `demos.tracked_steam_id`.
+  Decide in T11 (keep the value and set it again in the same transaction, or accept the loss) and record it in `architecture.md`.
+- [ ] The dev seed puts the Steam IDs back on every `php` start (`UPDATE … WHERE steam_id IS NULL`): clearing the ID on `/account` to show the "no Steam ID" state lasts only until a restart.
+  Either say so in the README or change the seed so it sets the IDs only once (for example only together with the demo rows).
+- [ ] Registration parses the Steam input twice: `validateRegistration()` discards the result and `register()` parses again under a "cannot throw" comment.
+  Let the validation hand back the parsed `?SteamId`, so the second call and the comment go; add the missing blank line before that `try`.
+- [ ] `User::$steamId` has a default `= null`: a new repository or fixture that forgets to map it compiles and silently shows "no Steam ID". Remove the default and pass it everywhere.
+  Consider `?SteamId` instead of `?string` in the model, so the user and the repository use one type.
+- [x] Docs: the header of this file said the next free migration number is 008 (fixed to 012).
 
 ---
 
@@ -227,6 +246,7 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 ### T11. Persist in one transaction
 - [ ] `DuelStore.save(demo_id, ParsedDemo, diagnoses)` in `duellab_worker/`: inside one transaction delete the demo's previous duels and players (re-runs are idempotent), insert players, duels, diagnoses,
   then the existing `mark_ready` conditional `UPDATE … WHERE status = 'processing'`; if it affects 0 rows, roll back everything.
+  Deleting the players clears `demos.tracked_steam_id` through its FK: apply the T8b decision here.
 - [ ] Progress stages beyond 50 (for example 60 events read, 80 duels computed, 100 ready) and a matching update in the docs; the status page already polls them.
 - [ ] Tests with a fake connection/queue like `test_worker.py` does: success stores everything and marks ready; a `DemoRejected` stores nothing; a database error propagates without a verdict.
 - **Done when:** upload a real demo in the browser, watch it reach `ready`, and `SELECT count(*) FROM duels WHERE demo_id = …` matches the parsed count.
@@ -267,12 +287,13 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - [ ] `findSpots(userId, filter, limit)`: `SELECT cell_x, cell_y, count(*) AS deaths, mode() WITHIN GROUP (ORDER BY primary_code) AS main_issue, …
   FROM v_death_hotspots WHERE user_id = :u AND map_id = … [AND uploaded_at >= now() - make_interval(days => :d)] [AND primary_code = :i] [AND side = :s] GROUP BY cell_x, cell_y ORDER BY deaths DESC LIMIT :n`;
   optional WHERE parts come from a fixed list, never from user text. `findCauseShares(userId, filter)` for the meters; `countSpots` for "showing 4 of 12".
+  D10: group by `cell_x, cell_y, level`, so a spot carries its level.
 - [ ] `HotspotService` turns cells into view data: cell centre → `RadarProjection` → x/y fractions; a spot label "Zone (cx, cy)" for now (named callouts need a table: later, M6 admin maps).
 - [ ] Tests: filter parsing (valid, invalid, default), service output from a fake repository, empty result.
 - **Done when:** on the seed, each filter changes the counts and another user's data never appears.
 
 ### T17. Pattern query  (feeds "repeats N×" on the demo page, M5's "Train this spot" and the pattern check)
-- [ ] `PatternRepository::repeatsFor(userId, duelIds)`: for each duel, how many tracked lost duels share its (map, cell, primary diagnosis). One query.
+- [ ] `PatternRepository::repeatsFor(userId, duelIds)`: for each duel, how many tracked lost duels share its (map, cell, level, primary diagnosis). One query.
 - **Done when:** the number next to a duel equals a hand-written `psql` count.
 
 ---
@@ -306,6 +327,7 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   factory closures in `public/index.php` like `DemoStatusController`, answers through `JsonResponse` (`{"data": …}`; errors `{"error": {"code", "status"}}`).
 - [ ] They reuse `DuelService` (T15) and `HotspotService`/`HotspotFilter` (T16), so the HTML page and the API run **one** query. Payloads carry fractions 0–1 from `RadarProjection` (T14), never raw world units,
   plus the data the canvas draws: duel → you (x, y, yaw), killer (x, y), other deaths in the round; hotspots → spots (x, y, deaths, main issue), map image path and name.
+  D10: every point carries its `level`, and the map part carries the lower image path (NULL = one level).
 - [ ] Status rules: guest 401; someone else's or missing duel 404; `/api/duels/abc` 404 (router, digits only); a non-string query parameter 400; an unknown filter value falls back to the default as on the page.
 - [ ] Tests (fakes): payload shape, ownership, filter fallback; `ApiPath` already routes `/api/*` errors to JSON.
 - **Done when (curl with a session cookie):** own duel 200 with `{"data": …}`; foreign 404; guest 401; `?map[]=x` 400; the numbers equal the HTML page's.
@@ -313,6 +335,8 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 ### T22. Radar canvas  (D6)
 - [ ] `public/js/radar.js` (ES module, loaded by the footer partial on the two pages; all network calls through `api.js`): fetches the payload from T21, loads the map image (`maps.radar_image_path` from T8a; a plain grid when it is NULL),
   draws on a `<canvas>`: you, the killer, the line of sight, the aim line from your yaw, other deaths (demo page) and circles with area ∝ deaths (Hotspots page).
+  D10: one level at a time; a level switch (real buttons, so it works by keyboard) only when the map has a lower image; the demo page opens on the level of the victim's death.
+  The list and the table name the level ("lower level") so they stay a full text alternative.
 - [ ] Rendering rules: scale the backing store by `devicePixelRatio`; redraw on resize (360/768/1440 px, no horizontal scrolling); read colours from the CSS custom properties with `getComputedStyle` and redraw when `data-theme` changes
   (new colour tokens in **both** theme blocks of `variables.css`); `public/css/radar.css` linked before `states.css`.
 - [ ] Accessibility: `<canvas role="img" aria-label="…">` with fallback content; the **duel list and the spots table stay server-rendered** and are the text alternative; selecting a duel is a normal link/button, so keyboard use never needs the canvas.

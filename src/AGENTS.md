@@ -11,10 +11,10 @@ The Python worker is not part of `src/`: it is described in the root `AGENTS.md`
   not the session. The routes themselves are registered in `public/index.php`.
 - Controllers (`controllers/`, namespace `App\Controller`) read the request, validate input, call the logic and choose the view or response. They print no HTML and contain no SQL.
 - Models (`Model/`, `App\Model`) are immutable data objects (`readonly`) with no SQL and no PDO. Fixed value sets are backed enums (`Role`).
-- Repositories (`Repository/`, `App\Repository`): interfaces (`UserRepository`, `DemoRepository`) and their PDO implementations.
+- Repositories (`Repository/`, `App\Repository`): interfaces (`UserRepository`, `DemoRepository`, `DuelRepository`) and their PDO implementations.
   They are the only place with SQL and map each row to a model by hand (`mapRow()`), not with `FETCH_CLASS`.
 - Services (`Service/`, `App\Service`) hold business logic and depend on repository interfaces, never on `PDO`:
-  `AuthService` (login check, registration rules), `AccountService` (account settings such as the language), `DemoService` (a user's demos and the status payload for the API; the owner is part of the query), `DemoUploadService` (upload rules, `DemoStorage`).
+  `AuthService` (login check, registration rules), `AccountService` (account settings such as the language), `DuelService` (a demo's duels, the tracked player and the stats; the SQL decides who is tracked), `DemoService` (a user's demos and the status payload for the API; the owner is part of the query), `DemoUploadService` (upload rules, `DemoStorage`).
 - `Http/` holds the request-side classes: `Session`, `Csrf`, `Query`, `CurrentUser` (the logged-in user), `Access` and `AccessGuard`
   (who may open a route), `UploadedFile` (one `$_FILES` entry) and `RequestSizeGuard` (413 before the CSRF check), and the `HttpException` family with `Redirect`.
 - `View/View.php` renders a template and gives it `$e`, `$t`, `$lang` and `$csrfToken`; `I18n/` holds `Locale` (which language) and

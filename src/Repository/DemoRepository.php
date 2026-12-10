@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Model\Demo;
+use App\Model\DemoPlayer;
+use App\Model\SteamId;
+use App\Model\Tracking;
 
 interface DemoRepository
 {
@@ -23,4 +26,15 @@ interface DemoRepository
 
     /** @return list<string> */
     public function mapNamesForUser(int $userId): array;
+
+    public function countReadyForUser(int $userId): int;
+
+    /** @return list<DemoPlayer> empty when the demo is missing or not the user's */
+    public function playersFor(int $userId, int $demoId): array;
+
+    /** null when the demo is missing, not the user's or not ready */
+    public function trackingFor(int $userId, int $demoId): ?Tracking;
+
+    /** @return bool false when the demo is not the user's ready demo or the player is not in it */
+    public function setTrackedPlayer(int $userId, int $demoId, SteamId $steamId): bool;
 }

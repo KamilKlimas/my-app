@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Model\DemoPlayer;
+use App\Model\Duel;
+use App\Model\DuelStats;
+use App\Model\SteamId;
+use App\Model\Tracking;
+use App\Repository\DemoRepository;
+use App\Repository\DuelRepository;
+
+final class DuelService
+{
+    public function __construct(
+        private readonly DuelRepository $duels,
+        private readonly DemoRepository $demos,
+    ) {
+    }
+
+    /** @return list<Duel> */
+    public function duelsFor(int $userId, int $demoId): array
+    {
+        return $this->duels->findForDemo($userId, $demoId);
+    }
+
+    public function trackingFor(int $userId, int $demoId): ?Tracking
+    {
+        return $this->demos->trackingFor($userId, $demoId);
+    }
+
+    /**
+     * Without an id the first trainable duel, else the first one; an id that is not in the list gives null.
+     *
+     * @param list<Duel> $duels
+     */
+    public function selectDuel(array $duels, ?int $duelId): ?Duel
+    {
+        foreach ($duels as $duel) {
+            if ($duelId === null ? $duel->trainable : $duel->id === $duelId) {
+                return $duel;
+            }
+        }
+
+        return $duelId === null ? ($duels[0] ?? null) : null;
+    }
+
+    public function findDuel(int $userId, int $duelId): ?Duel
+    {
+        return $this->duels->findOwned($userId, $duelId);
+    }
+
+    /** @return list<DemoPlayer> */
+    public function playersFor(int $userId, int $demoId): array
+    {
+        return $this->demos->playersFor($userId, $demoId);
+    }
+
+    public function choosePlayer(int $userId, int $demoId, SteamId $steamId): bool
+    {
+        return $this->demos->setTrackedPlayer($userId, $demoId, $steamId);
+    }
+
+    public function statsFor(int $userId): DuelStats
+    {
+        $lost = 0;
+        $trainable = 0;
+        $primaryCounts = [];
+
+        foreach ($this->duels->primaryCountsForUser($userId) as $row) {
+            $lost += $row['lost'];
+            $trainable += $row['trainable'];
+
+            if ($row['code'] !== null) {
+                $primaryCounts[$row['code']] = $row['lost'];
+            }
+        }
+
+        return new DuelStats($this->demos->countReadyForUser($userId), $lost, $trainable, $primaryCounts);
+    }
+}

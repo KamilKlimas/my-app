@@ -5,13 +5,22 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Fixture;
 
 use App\Model\Demo;
+use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
+use App\Model\SteamId;
+use App\Model\Tracking;
 use App\Repository\DemoRepository;
 
 final class InMemoryDemoRepository implements DemoRepository
 {
     /** @var list<Demo> */
     private array $demos = [];
+
+    /** @var list<DemoPlayer> */
+    private array $players = [];
+
+    /** @var array<int, Tracking> */
+    private array $tracking = [];
 
     public bool $failOnCreate = false;
 
@@ -94,5 +103,50 @@ final class InMemoryDemoRepository implements DemoRepository
         sort($names);
 
         return $names;
+    }
+
+    public function addPlayer(DemoPlayer $player): void
+    {
+        $this->players[] = $player;
+    }
+
+    public function setTracking(int $demoId, Tracking $tracking): void
+    {
+        $this->tracking[$demoId] = $tracking;
+    }
+
+    public function countReadyForUser(int $userId): int
+    {
+        return count(array_filter(
+            $this->findForUser($userId, null),
+            static fn (Demo $demo): bool => $demo->status === DemoStatus::Ready,
+        ));
+    }
+
+    public function playersFor(int $userId, int $demoId): array
+    {
+        if ($this->findOwned($userId, $demoId) === null) {
+            return [];
+        }
+
+        return array_values(array_filter($this->players, static fn (DemoPlayer $player): bool => $player->demoId === $demoId));
+    }
+
+    public function trackingFor(int $userId, int $demoId): ?Tracking
+    {
+        return $this->findOwned($userId, $demoId) === null ? null : ($this->tracking[$demoId] ?? null);
+    }
+
+    public function setTrackedPlayer(int $userId, int $demoId, SteamId $steamId): bool
+    {
+        foreach ($this->playersFor($userId, $demoId) as $player) {
+            if ($player->steamId->value === $steamId->value) {
+                $this->tracking[$demoId] = Tracking::Tracked;
+
+                return true;
+            }
+        }
+
+        return false;
     }
 }

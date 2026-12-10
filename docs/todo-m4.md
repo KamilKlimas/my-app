@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **016**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **017**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -316,10 +316,13 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** green; `grep pos_x src/` finds only this class and the map mapping.
 
 ### T15. `DuelRepository` and `DuelService`
-- [ ] `findForDemo(userId, demoId): list<Duel>` (reads `v_tracked_duels`, so only the tracked player's duels; ordered by round and tick, diagnoses joined in one query, no N+1), `findOwned(userId, duelId): ?Duel`,
+- [x] Done 2026-12-10: decided with the owner: "who is me" moved into a new view `v_tracked_players` (migration 016, `v_tracked_duels` joins it, same 22 rows on the seed), so `DemoRepository::trackingFor()` (`Tracking`: `Tracked`, `NoSteamId`, `NotInDemo`) follows the same rule;
+  players and the override live on `DemoRepository` (it owns `demos`); stats are `DuelService::statsFor()` → `DuelStats` (top issue = most frequent primary diagnosis, share of all lost duels), not on `DemoService`; the page wiring and `issue.*` keys stay in T18/T19.
+  Unit tests cover only PHP logic (selection, stats); the SQL rules were checked on the seed in rolled-back transactions (counts equal psql, foreign user → empty, override and `NotInDemo`/`NoSteamId`). PHPUnit 338 green.
+- [x] `findForDemo(userId, demoId): list<Duel>` (reads `v_tracked_duels`, so only the tracked player's duels; ordered by round and tick, diagnoses joined in one query, no N+1), `findOwned(userId, duelId): ?Duel`,
   `playersForDemo(userId, demoId)`, `setTrackedPlayer(userId, demoId, steamId): bool` (the manual override for one demo; the player must belong to the demo; it does **not** touch `users.steam_id`).
-- [ ] `DuelService` wraps them (listing, the selected duel with fallback, the "pick your player" action) and `DemoService` gets real stats (`demosAnalysed`, `lostDuels`, `trainableDuels`, top issue, duels per match) replacing `DemoController::STATS` and `ISSUES`.
-- [ ] Tests against in-memory fakes: owner sees own duels; another user's demo or duel → null; a player that is not in the demo is rejected; no tracked player (no Steam ID, no override) → empty list, not an error;
+- [x] `DuelService` wraps them (listing, the selected duel with fallback, the "pick your player" action) and `DemoService` gets real stats (`demosAnalysed`, `lostDuels`, `trainableDuels`, top issue, duels per match) replacing `DemoController::STATS` and `ISSUES`.
+- [x] Tests against in-memory fakes: owner sees own duels; another user's demo or duel → null; a player that is not in the demo is rejected; no tracked player (no Steam ID, no override) → empty list, not an error;
   an override wins over the account's Steam ID; a Steam ID that is not among the demo's players → empty list plus a flag the page uses for the fallback form.
 - **Done when:** green; `docker compose exec -T db psql` queries return the same numbers as the service on the seed.
 

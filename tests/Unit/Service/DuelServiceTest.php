@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Service;
+
+use App\Model\Demo;
+use App\Model\DemoPlayer;
+use App\Model\DemoStatus;
+use App\Model\DiagnosisCode;
+use App\Model\Duel;
+use App\Model\Position;
+use App\Model\Side;
+use App\Model\SteamId;
+use App\Model\Tracking;
+use App\Service\DuelService;
+use App\Tests\Unit\Fixture\InMemoryDemoRepository;
+use App\Tests\Unit\Fixture\InMemoryDuelRepository;
+use PHPUnit\Framework\TestCase;
+
+final class DuelServiceTest extends TestCase
+{
+    private const string PLAYER = '76561198000000001';
+    private const string OTHER_PLAYER = '76561198000000002';
+
+    private InMemoryDuelRepository $duels;
+    private InMemoryDemoRepository $demos;
+    private DuelService $service;
+
+    protected function setUp(): void
+    {
+        $this->duels = new InMemoryDuelRepository();
+        $this->demos = new InMemoryDemoRepository();
+        $this->demos->add($this->demo(1, 10, DemoStatus::Ready));
+        $this->demos->add($this->demo(2, 10, DemoStatus::Ready));
+        $this->demos->add($this->demo(3, 10, DemoStatus::Failed));
+        $this->demos->add($this->demo(4, 20, DemoStatus::Ready));
+        $this->service = new DuelService($this->duels, $this->demos);
+    }
+
+    public function testSelectDuelWithoutIdPicksFirstTrainableDuel(): void
+    {
+        $duels = [$this->duel(1, false), $this->duel(2, true), $this->duel(3, true)];
+
+        $this->assertSame(2, $this->service->selectDuel($duels, null)?->id);
+    }
+
+    public function testSelectDuelWithoutIdFallsBackToFirstDuelWhenNoneIsTrainable(): void
+    {
+        $duels = [$this->duel(1, false), $this->duel(2, false)];
+
+        $this->assertSame(1, $this->service->selectDuel($duels, null)?->id);
+    }
+
+    public function testSelectDuelWithoutIdOnEmptyListIsNull(): void
+    {
+        $this->assertNull($this->service->selectDuel([], null));
+    }
+
+    public function testSelectDuelWithIdPicksThatDuelEvenWhenNotTrainable(): void
+    {
+        $duels = [$this->duel(1, true), $this->duel(2, false)];
+
+        $this->assertSame(2, $this->service->selectDuel($duels, 2)?->id);
+    }
+
+    public function testSelectDuelWithIdOutsideTheListIsNullInsteadOfFallingBack(): void
+    {
+        $duels = [$this->duel(1, true)];
+
+        $this->assertNull($this->service->selectDuel($duels, 99));
+    }
+
+    public function testDuelsForReturnsDuelsOfThatDemo(): void
+    {
+        $this->duels->add(10, $this->duel(1, true, 1));
+        $this->duels->add(10, $this->duel(2, true, 2));
+
+        $this->assertSame([1], array_map(static fn (Duel $duel): int => $duel->id, $this->service->duelsFor(10, 1)));
+    }
+
+    public function testTrackingForPassesTheRepositoryAnswerThrough(): void
+    {
+        $this->demos->setTracking(1, Tracking::NotInDemo);
+
+        $this->assertSame(Tracking::NotInDemo, $this->service->trackingFor(10, 1));
+    }
+
+    public function testTrackingForAnotherUsersDemoIsNull(): void
+    {
+        $this->demos->setTracking(4, Tracking::Tracked);
+
+        $this->assertNull($this->service->trackingFor(10, 4));
+    }
+
+    public function testChoosePlayerFromTheDemoSucceeds(): void
+    {
+        $this->demos->addPlayer($this->player(1, self::PLAYER));
+
+        $this->assertTrue($this->service->choosePlayer(10, 1, SteamId::fromInput(self::PLAYER)));
+    }
+
+    public function testChoosePlayerNotInTheDemoIsRejected(): void
+    {
+        $this->demos->addPlayer($this->player(1, self::PLAYER));
+
+        $this->assertFalse($this->service->choosePlayer(10, 1, SteamId::fromInput(self::OTHER_PLAYER)));
+    }
+
+    public function testStatsCountReadyDemosAndSumAllPrimaryCodes(): void
+    {
+        $this->duels->setPrimaryCounts(10, [
+            ['code' => 'not_visible', 'lost' => 5, 'trainable' => 0],
+            ['code' => 'moving_shot', 'lost' => 3, 'trainable' => 3],
+            ['code' => null, 'lost' => 2, 'trainable' => 2],
+        ]);
+
+        $stats = $this->service->statsFor(10);
+
+        $this->assertSame([2, 10, 5], [$stats->demosAnalysed, $stats->lostDuels, $stats->trainableDuels]);
+        $this->assertSame(['not_visible' => 5, 'moving_shot' => 3], $stats->primaryCounts);
+    }
+
+    public function testStatsForUserWithoutDuelsAreZero(): void
+    {
+        $stats = $this->service->statsFor(99);
+
+        $this->assertSame([0, 0, 0, []], [$stats->demosAnalysed, $stats->lostDuels, $stats->trainableDuels, $stats->primaryCounts]);
+        $this->assertNull($stats->topIssue());
+    }
+
+    public function testStatsTopIssueIsTheMostFrequentPrimaryCode(): void
+    {
+        $this->duels->setPrimaryCounts(10, [
+            ['code' => 'moving_shot', 'lost' => 3, 'trainable' => 3],
+            ['code' => 'crosshair_off', 'lost' => 1, 'trainable' => 1],
+        ]);
+
+        $this->assertSame(DiagnosisCode::MovingShot, $this->service->statsFor(10)->topIssue()['code'] ?? null);
+    }
+
+    private function demo(int $id, int $userId, DemoStatus $status): Demo
+    {
+        $time = new \DateTimeImmutable('2026-12-01 20:00');
+        $failed = $status === DemoStatus::Failed;
+
+        return new Demo($id, $userId, 'de_mirage', sprintf('demos/%032x.dem', $id), $status, $failed ? 50 : 100, $failed ? 'parse_error' : null, null, $time, $time, null, 24);
+    }
+
+    private function duel(int $id, bool $trainable, int $demoId = 1): Duel
+    {
+        $here = new Position(0.0, 0.0, 0.0);
+
+        return new Duel(
+            $id, $demoId, $id, SteamId::fromInput(self::PLAYER), SteamId::fromInput(self::OTHER_PLAYER), Side::Terrorist, 1000 * $id,
+            null, $here, $here, 'AK-47', 'awp', null, null, false, 1, $trainable, [],
+        );
+    }
+
+    private function player(int $demoId, string $steamId): DemoPlayer
+    {
+        return new DemoPlayer($demoId, SteamId::fromInput($steamId), 'player', Side::Terrorist, 13, 9);
+    }
+}

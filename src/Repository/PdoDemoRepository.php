@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Model\Demo;
+use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
+use App\Model\Side;
 use App\Model\SteamId;
+use App\Model\Tracking;
 
 final class PdoDemoRepository implements DemoRepository
 {
@@ -80,6 +83,73 @@ final class PdoDemoRepository implements DemoRepository
         $statement->execute(['user_id' => $userId]);
 
         return array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    public function countReadyForUser(int $userId): int
+    {
+        $statement = $this->database->prepare("SELECT COUNT(*) FROM demos WHERE user_id = :user_id AND status = 'ready'");
+        $statement->execute(['user_id' => $userId]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    public function playersFor(int $userId, int $demoId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT p.demo_id, p.steam_id, p.name, p.team_number, p.score_own, p.score_enemy'
+            . ' FROM demo_players p JOIN demos d ON d.id = p.demo_id'
+            . ' WHERE d.id = :demo_id AND d.user_id = :user_id ORDER BY p.team_number, p.name, p.steam_id',
+        );
+        $statement->execute(['demo_id' => $demoId, 'user_id' => $userId]);
+
+        return array_map($this->mapPlayer(...), $statement->fetchAll());
+    }
+
+    public function trackingFor(int $userId, int $demoId): ?Tracking
+    {
+        $statement = $this->database->prepare(
+            'SELECT steam_id, in_demo FROM v_tracked_players WHERE demo_id = :demo_id AND user_id = :user_id',
+        );
+        $statement->execute(['demo_id' => $demoId, 'user_id' => $userId]);
+        $row = $statement->fetch();
+
+        return match (true) {
+            $row === false => null,
+            $row['steam_id'] === null => Tracking::NoSteamId,
+            $row['in_demo'] === true => Tracking::Tracked,
+            default => Tracking::NotInDemo,
+        };
+    }
+
+    public function setTrackedPlayer(int $userId, int $demoId, SteamId $steamId): bool
+    {
+        $statement = $this->database->prepare(
+            "UPDATE demos SET tracked_steam_id = :steam_id WHERE id = :demo_id AND user_id = :user_id AND status = 'ready'"
+            . ' AND EXISTS (SELECT 1 FROM demo_players p WHERE p.demo_id = :player_demo_id AND p.steam_id = :player_steam_id)',
+        );
+        $statement->execute([
+            'steam_id' => $steamId->value,
+            'demo_id' => $demoId,
+            'user_id' => $userId,
+            'player_demo_id' => $demoId,
+            'player_steam_id' => $steamId->value,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function mapPlayer(array $row): DemoPlayer
+    {
+        return new DemoPlayer(
+            (int) $row['demo_id'],
+            SteamId::fromInput((string) $row['steam_id']),
+            (string) $row['name'],
+            // team_number is the game's own: 2 = T, 3 = CT (CHECK in migration 006).
+            (int) $row['team_number'] === 2 ? Side::Terrorist : Side::CounterTerrorist,
+            (int) $row['score_own'],
+            (int) $row['score_enemy'],
+        );
     }
 
     /** @param array<string, mixed> $row */

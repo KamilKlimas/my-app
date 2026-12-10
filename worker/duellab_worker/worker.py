@@ -1,24 +1,28 @@
 import logging
+import time
+from collections.abc import Sequence
 from pathlib import Path
 from threading import Event
 from typing import Protocol
 
 import psycopg
 
+from duellab_worker.demo_queue import ClaimedDemo
+from duellab_worker.demo_reader import ParsedDemo
+from duellab_worker.diagnosis import Diagnosis, Thresholds, diagnose
 from duellab_worker.errors import PARSE_ERROR, UNKNOWN_MAP, DemoRejected
 from duellab_worker.header import DemoHeader
-from duellab_worker.demo_queue import ClaimedDemo
 
 log = logging.getLogger("worker")
 
 STAGE_FILE_CHECKED = 10
 STAGE_HEADER_READ = 50
+STAGE_DUELS_READ = 80
 
 
 class Queue(Protocol):
     def claim(self) -> ClaimedDemo | None: ...
     def set_progress(self, demo_id: int, progress: int) -> None: ...
-    def mark_ready(self, demo_id: int, map_id: int) -> bool: ...
     def mark_failed(self, demo_id: int, error_code: str) -> bool: ...
 
 
@@ -31,12 +35,29 @@ class Reader(Protocol):
     def read(self, path: Path) -> DemoHeader: ...
 
 
+class DuelReader(Protocol):
+    def read_duels(self, path: Path) -> ParsedDemo: ...
+
+
+class ThresholdSource(Protocol):
+    def load(self) -> Thresholds: ...
+
+
+class Store(Protocol):
+    def save(
+        self, demo_id: int, map_id: int, parsed: ParsedDemo, diagnoses: Sequence[tuple[Diagnosis, ...]]
+    ) -> bool: ...
+
+
 class Worker:
     def __init__(
         self,
         queue: Queue,
         maps: Maps,
         reader: Reader,
+        duel_reader: DuelReader,
+        thresholds: ThresholdSource,
+        store: Store,
         storage_root: Path,
         stop: Event,
         poll_seconds: float,
@@ -44,6 +65,9 @@ class Worker:
         self._queue = queue
         self._maps = maps
         self._reader = reader
+        self._duel_reader = duel_reader
+        self._thresholds = thresholds
+        self._store = store
         self._storage_root = storage_root
         self._stop = stop
         self._poll_seconds = poll_seconds
@@ -59,7 +83,7 @@ class Worker:
     def process(self, demo: ClaimedDemo) -> None:
         log.info("demo %d: claimed", demo.id)
         try:
-            map_id = self._parse(demo)
+            stored = self._analyse(demo)
         except DemoRejected as rejected:
             log.warning("demo %d: failed (%s): %s", demo.id, rejected.code, rejected.reason)
             self._record(demo, self._queue.mark_failed(demo.id, rejected.code))
@@ -70,7 +94,7 @@ class Worker:
             log.exception("demo %d: unexpected error", demo.id)
             self._record(demo, self._queue.mark_failed(demo.id, PARSE_ERROR))
             return
-        if self._record(demo, self._queue.mark_ready(demo.id, map_id)):
+        if self._record(demo, stored):
             log.info("demo %d: ready", demo.id)
 
     def _record(self, demo: ClaimedDemo, stored: bool) -> bool:
@@ -78,8 +102,19 @@ class Worker:
             log.warning("demo %d: no longer processing, result dropped", demo.id)
         return stored
 
-    def _parse(self, demo: ClaimedDemo) -> int:
+    def _analyse(self, demo: ClaimedDemo) -> bool:
         path = self._storage_root / demo.file_path
+        map_id = self._read_map(demo, path)
+        parsed = self._duel_reader.read_duels(path)
+        self._queue.set_progress(demo.id, STAGE_DUELS_READ)
+        thresholds = self._thresholds.load()
+        diagnoses = [diagnose(duel, thresholds) for duel in parsed.duels]
+        started = time.monotonic()
+        stored = self._store.save(demo.id, map_id, parsed, diagnoses)
+        log.info("demo %d: %d duels, transaction %.2f s", demo.id, len(parsed.duels), time.monotonic() - started)
+        return stored
+
+    def _read_map(self, demo: ClaimedDemo, path: Path) -> int:
         self._reader.check_file(path)
         self._queue.set_progress(demo.id, STAGE_FILE_CHECKED)
         header = self._reader.read(path)

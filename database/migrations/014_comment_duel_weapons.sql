@@ -1,0 +1,2 @@
+COMMENT ON COLUMN duels.victim_weapon IS 'Display name of the weapon in the victim''s hand on the tick before the death (AK-47), from the tick prop active_weapon_name, because player_death names only the killer''s weapon (D11). Not the item name: compare it with killer_weapon only through a mapping.';
+COMMENT ON COLUMN duels.killer_weapon IS 'Item name without the weapon_ prefix, as player_death gives it (ak47).';

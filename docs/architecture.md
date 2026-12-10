@@ -44,12 +44,17 @@ sequenceDiagram
     W->>D: SELECT id, file_path FROM demos WHERE status = 'pending' ORDER BY uploaded_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
     W->>D: UPDATE demos SET status = 'processing', progress = 0 WHERE id = ?
     W->>D: COMMIT
-    W->>W: check the file and read the header (outside the transaction)
-    W->>D: UPDATE demos SET status = 'ready', progress = 100, map_id, processed_at WHERE id = ? AND status = 'processing'
+    W->>W: check the file, read the header and the whole demo, diagnose (outside any transaction)
+    W->>D: BEGIN
+    W->>D: DELETE duels, upsert demo_players, DELETE players no longer present, INSERT duels and duel_diagnoses
+    W->>D: UPDATE demos SET status = 'ready', progress = 100, map_id, processed_at, rounds_played, duration_seconds WHERE id = ? AND status = 'processing'
+    W->>D: COMMIT (or ROLLBACK when the UPDATE matched 0 rows)
 ```
 
 - The result `UPDATE` repeats `AND status = 'processing'`: when someone put the demo back to `pending` by hand meanwhile, the stale result is dropped (and logged) instead of overwriting it.
-- Today the worker reads only the header (the map name, via `parse_header()`); the duels are M4. Progress is coarse (0, 10 file checked, 50 header read, 100 ready). `played_at` stays NULL:
+- The worker reads the header first (the map name, via `parse_header()`), so an unknown map fails before the expensive full parse; then the duels (`DemoReader`) and the diagnoses. The result is one transaction (`DuelStore`):
+  a demo is never `ready` with half its duels, and a stale result leaves nothing behind. Measured on a 141 MB de_dust2 demo (6 rounds, 38 duels): the parse about 3 s, the transaction 0.06 s, so the write is not the bottleneck.
+  Progress is coarse (0, 10 file checked, 50 header read, 80 duels read, 100 ready): the full parse is one parser call, so finer stages would be invented. `played_at` stays NULL:
   a CS2 header has no match date, and the file's date is the upload date, so a made-up value is worse than none (migration 005 relaxed the `ready` CHECK accordingly).
 - Errors become codes, not text: `invalid_header` (no `PBDEMS2\0` magic), `parse_error` (truncated or unreadable file, parser failure, a Rust panic, any unexpected exception in the worker's own code, so the demo never stays `processing` because of a bug),
   `unknown_map` (the map is not in `maps`: `ready` would need a `map_id`, and M4 cannot use a demo without a radar calibration). The page turns each code into text through `demos.status.failed.<code>`.
@@ -321,7 +326,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
   `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 
@@ -411,6 +416,8 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   - No Steam ID, or one that is not among the demo's players: a banner links to `/account`, and the demo page offers "Which player are you?" for that one demo (sets `demos.tracked_steam_id`).
   - The ID is not verified and not unique, on purpose: it only picks a player inside demos the user uploaded, so claiming someone else's ID shows nothing of theirs, and a UNIQUE would let a squatter lock the real owner out.
     Steam OpenID login that proves the ID is an optional extra (T22a).
+  - A re-parse upserts `demo_players` instead of deleting them, so a manual `tracked_steam_id` survives; it falls back to NULL only when that player is no longer in the parse (owner, 2026-12-10).
+    Duels are deleted and inserted again, so their ids change on a re-parse: M5 training sets must not depend on `duels.id` surviving it.
 - **D3. Visibility uses `approximate_spotted_by`.** The killer is visible to the player in a tick when the player's Steam ID is in the killer's list (radar spotting, which needs line of sight, so walls block it).
   First contact is the first such tick shortly before the death; `not_visible` means the killer was never in the list. It replaces the earlier field-of-view and range rule: on Mirage it marked 45 % of the kills as seen, a 45° cone without walls 92 % (Parser facts, 2).
   Limit, also for the help text in the UI: the game updates it periodically, so a peek of a few ticks can be missed and first contact can come slightly late.
@@ -443,7 +450,7 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
 - **D11. Duel details from the parser (T9, agreed with the owner on 2026-12-10).**
   - First contact is searched in the last 2 s before the death (`CONTACT_WINDOW_SECONDS`); a killer seen for longer gets contact at the window start. The worker asks the parser only for the ticks of those windows plus the 0.75 s spawn lead (176 ticks per death).
   - Crosshair offset is measured feet to feet: the eye and head heights (about 64 units each) cancel out. Crouching (eyes about 46) is ignored; T23 checks whether that matters.
-  - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` keeps the item name (`ak47`). Migration 014 (T11) corrects the column comment.
+  - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` keeps the item name (`ak47`). Migration 014 says so in the column comments.
   - Flashed = `flash_duration > 0` on the tick before the death (Parser facts, 1). It also counts a nearly faded flash; T23 decides whether to require more.
   - Missing tick data for a player in a duel window is `parse_error`, so the statistics never silently drop duels.
   - The SteamID64 range lives in three languages (migration 006, `SteamId`, `match.py`); `SteamIdRangeConsistencyTest` fails when they differ. The worker needs it to skip bots (ID 0) before the CHECK would refuse the whole save.

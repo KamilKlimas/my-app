@@ -7,8 +7,11 @@ from threading import Event
 import psycopg
 
 from duellab_worker.config import Config, ConfigError
-from duellab_worker.header import HeaderReader
 from duellab_worker.demo_queue import DemoQueue
+from duellab_worker.demo_reader import DemoReader
+from duellab_worker.diagnosis import ThresholdCatalog
+from duellab_worker.duel_store import DuelStore
+from duellab_worker.header import HeaderReader
 from duellab_worker.maps import MapCatalog
 from duellab_worker.worker import Worker
 
@@ -26,6 +29,9 @@ def serve(config: Config, stop: Event) -> None:
                     DemoQueue(connection),
                     MapCatalog(connection),
                     HeaderReader(),
+                    DemoReader(),
+                    ThresholdCatalog(connection),
+                    DuelStore(connection),
                     config.storage_root,
                     stop,
                     config.poll_seconds,

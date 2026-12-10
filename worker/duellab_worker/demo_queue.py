@@ -32,14 +32,6 @@ class DemoQueue:
             (progress, demo_id),
         )
 
-    def mark_ready(self, demo_id: int, map_id: int) -> bool:
-        cursor = self._connection.execute(
-            "UPDATE demos SET status = 'ready', progress = 100, map_id = %s, processed_at = now() "
-            "WHERE id = %s AND status = 'processing'",
-            (map_id, demo_id),
-        )
-        return cursor.rowcount == 1
-
     def mark_failed(self, demo_id: int, error_code: str) -> bool:
         cursor = self._connection.execute(
             "UPDATE demos SET status = 'failed', error_code = %s, processed_at = now() "

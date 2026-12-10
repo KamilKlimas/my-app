@@ -15,8 +15,8 @@ treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane 
 Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki, kolumny „wynik” i „przegrane pojedynki”, filtr `?outcome=` i lista pojedynków na stronie dema to nadal dane przykładowe do M4 (zależą od tabeli `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
 Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny kontener `worker` (Python, `demoparser2`) co 3 s bierze z bazy najstarsze demo `pending`
-(w transakcji z `FOR UPDATE SKIP LOCKED`, więc dwa workery nigdy nie wezmą tego samego), czyta nagłówek pliku i zapisuje mapę. Błąd to kod: `invalid_header` (to nie jest demo),
-`parse_error` (plik uszkodzony lub obcięty) albo `unknown_map` (mapy nie ma w tabeli `maps`). Pojedynki worker zacznie wyciągać w M4. Status widać na `/demos` i odświeża się sam, bez przeładowania strony.
+(w transakcji z `FOR UPDATE SKIP LOCKED`, więc dwa workery nigdy nie wezmą tego samego), czyta nagłówek pliku (mapę), potem całe demo: graczy, przegrane pojedynki wszystkich graczy i ich diagnozy, i zapisuje to w jednej transakcji razem ze statusem `ready`.
+Błąd to kod: `invalid_header` (to nie jest demo), `parse_error` (plik uszkodzony lub obcięty) albo `unknown_map` (mapy nie ma w tabeli `maps`). Strony pokażą pojedynki w dalszej części M4. Status widać na `/demos` i odświeża się sam, bez przeładowania strony.
 
 Aplikacja do oddania działa lokalnie w Dockerze: `docker compose up --build -d`, potem http://localhost:8080 (prowadzący akceptuje uruchomienie na localhost, więc nie ma publicznego adresu).
 Opcjonalnie: stos produkcyjny (Caddy z HTTPS → nginx → PHP → PostgreSQL + worker) z `compose.production.yaml` opisuje [docs/deployment.md](docs/deployment.md); sprawdzony lokalnie z `DOMAIN=localhost`.

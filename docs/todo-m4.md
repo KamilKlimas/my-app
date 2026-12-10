@@ -344,7 +344,12 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** on the seed, each filter changes the counts and another user's data never appears.
 
 ### T17. Pattern query  (feeds "repeats N×" on the demo page, M5's "Train this spot" and the pattern check)
-- [ ] `PatternRepository::repeatsFor(userId, duelIds)`: for each duel, how many tracked lost duels share its (map, cell, level, primary diagnosis). One query.
+- [x] Done 2026-12-10 (`83b47f9`): decided with the owner: `PatternRepository::repeatsForDemo(userId, demoId)` (the demo page is the only caller, no int[] binding; M5 needs its own query for the duels of one pattern),
+  N is the group size **including** the duel itself (the same measure as T24's "3 or more"), duels without a diagnosis form no pattern (no key in the result),
+  the window is `PatternRepository::WINDOW_DAYS` (30) by `uploaded_at`, counted back from **this** demo's upload (`[upload − 30 days, upload]`), so N never changes over time, a duel always counts itself and later demos do not count.
+  `v_death_hotspots` has no `demo_id`, so the demo filter joins `v_tracked_duels` (no migration). No fake and no wiring yet (T18). Checked on the seed: equal to a hand-written `GROUP BY` (all 1, demo 4's de_nuke (2, −3) level 1 pair 2),
+  undiagnosed duels absent, foreign demo `[]`; in a rolled-back transaction two demos on one map: the later one counts 2, the earlier 1, and 1 again after moving the earlier one 31 days back. PHPUnit 363 green.
+- [x] `PatternRepository::repeatsFor(userId, duelIds)`: for each duel, how many tracked lost duels share its (map, cell, level, primary diagnosis). One query.
 - **Done when:** the number next to a duel equals a hand-written `psql` count.
 
 ---
@@ -358,6 +363,8 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   (`POST /demos/{id}/player`, CSRF field partial, `Access::User`, 303 back; malformed id → 400, a player not in this demo → 404, another user's demo → 404), which sets only the override for this demo.
 - [ ] The selected duel moves from `?round=` to `?duel=` (digits; non-numeric → 400; unknown id or one from another demo → 404). Tags show the diagnosis with its measured value **next to the threshold**
   ("14° (limit 8°)"), built from `DuelDiagnosis` and the lang keys; non-trainable duels are listed but disabled with the reason (existing keys).
+- [ ] "Repeats N×" from `PatternRepository::repeatsForDemo()` (T17), shown only when N ≥ 2; `days` in `tag.repeats` is `PatternRepository::WINDOW_DAYS`, and the text should say the window ends at this demo's upload, not today.
+  Register `PdoPatternRepository` in `public/index.php` and add `InMemoryPatternRepository` with the service that uses it.
 - [ ] Remove the mock `match`, `verdict`, `metrics` constants per D8: the header line shows rounds, score and **match duration** (`demos.duration_seconds`, formatted with the ICU number/duration the translator already offers or a small helper),
   no game mode and no "parsed in". Delete the lang keys only the dropped fields used, in both files; every new text is a key in both lang files.
 - **Done when (curl with a session cookie):** own demo 200; `/demos/abc` 404; someone else's 404; processing/failed 404; `?duel=abc` 400; `?duel=<foreign id>` 404; counts equal `SELECT count(*)`.

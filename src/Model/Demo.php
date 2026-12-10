@@ -17,6 +17,8 @@ final readonly class Demo
         public ?\DateTimeImmutable $playedAt,
         public \DateTimeImmutable $uploadedAt,
         public ?\DateTimeImmutable $processedAt,
+        public ?SteamId $trackedSteamId,
+        public ?int $roundsPlayed,
     ) {
     }
 }

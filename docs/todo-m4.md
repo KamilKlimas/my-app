@@ -283,12 +283,15 @@ Keep the existing structure (`Queue`, `Maps`, `Reader` protocols, `DemoRejected`
 - **Done when:** the biggest demo you have parses in the production-like container without being OOM-killed.
 
 ### T12a. A demo with missing ticks must not fail as a whole
-- [ ] Found in T12 (2026-12-10): `ks-vs-mana-m1-dust2.dem` (a real ESL demo) ends as `parse_error` ("no tick data for a player at tick 65583").
+- [x] Done 2026-12-10 (`14cc4e0`): migration `015_create_skipped_duels.sql` applied on the existing volume and on an empty database; every CHECK, the key and the player FK tried by hand and rejected, a demo delete cascades.
+  `ks-vs-mana-m1-dust2.dem` queued as demo 52 (inserted into `demos` by hand, not uploaded through the browser): `ready`, 116 duels, 130 diagnoses, 1 skipped (`tick_gap`, round 11, missing tick 65583), 17 rounds. Worker pytest 188, PHPUnit 303 green.
+  Open: the browser upload of that file. Gotcha: after a worker code change run `docker compose up -d --build worker` before queueing, or the old container takes the demo.
+- [x] Found in T12 (2026-12-10): `ks-vs-mana-m1-dust2.dem` (a real ESL demo) ends as `parse_error` ("no tick data for a player at tick 65583").
   The file is fine: the recording lacks **whole ticks**, no player has a row there, while the ticks around are complete (14 empty of about 17 500 requested ticks, all in round 11, ticks 65583–65632, about 0.8 s;
   no partial ticks, no disconnect events; most likely a server hitch). `faze-vs-spirit-m1-dust2.dem` has none. `TickIndex.get` raises `DemoRejected` for a missing row, so one gap rejects the whole match.
-- [ ] Decided by the owner (2026-12-10): a duel whose window lacks any tick row it needs is **skipped**, not filled in from neighbouring ticks, and the demo still becomes `ready` (no demo-level limit).
+- [x] Decided by the owner (2026-12-10): a duel whose window lacks any tick row it needs is **skipped**, not filled in from neighbouring ticks, and the demo still becomes `ready` (no demo-level limit).
   Every skipped duel is stored with a reason code (`tick_gap`, `player_missing`) and the first missing tick in a new table `skipped_duels` (**[ASK]** migration `015`), for a later expert panel (T18a). Recorded in `architecture.md` → D11.
-- [ ] pytest: a tick recorded for nobody skips the duel as `tick_gap`; a player absent from a recorded tick as `player_missing`; the first missing tick is named; a gap before the contact window skips nothing; other duels survive; the reader still returns the demo.
+- [x] pytest: a tick recorded for nobody skips the duel as `tick_gap`; a player absent from a recorded tick as `player_missing`; the first missing tick is named; a gap before the contact window skips nothing; other duels survive; the reader still returns the demo.
 - **Done when:** `ks-vs-mana-m1-dust2.dem` reaches `ready` with sensible duels; worker pytest green.
 
 ---

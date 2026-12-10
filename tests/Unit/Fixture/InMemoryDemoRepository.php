@@ -74,6 +74,8 @@ final class InMemoryDemoRepository implements DemoRepository
             null,
             new \DateTimeImmutable(),
             null,
+            null,
+            null,
         );
 
         return $id;

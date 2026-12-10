@@ -6,11 +6,12 @@ namespace App\Repository;
 
 use App\Model\Demo;
 use App\Model\DemoStatus;
+use App\Model\SteamId;
 
 final class PdoDemoRepository implements DemoRepository
 {
     private const string SELECT = 'SELECT d.id, d.user_id, m.name AS map_name, d.file_path, d.status, d.progress,'
-        . ' d.error_code, d.played_at, d.uploaded_at, d.processed_at'
+        . ' d.error_code, d.played_at, d.uploaded_at, d.processed_at, d.tracked_steam_id, d.rounds_played'
         . ' FROM demos d LEFT JOIN maps m ON m.id = d.map_id';
 
     public function __construct(private readonly \PDO $database)
@@ -95,6 +96,8 @@ final class PdoDemoRepository implements DemoRepository
             $this->time($row['played_at']),
             new \DateTimeImmutable((string) $row['uploaded_at']),
             $this->time($row['processed_at']),
+            $row['tracked_steam_id'] === null ? null : SteamId::fromInput((string) $row['tracked_steam_id']),
+            $row['rounds_played'] === null ? null : (int) $row['rounds_played'],
         );
     }
 

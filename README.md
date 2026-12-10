@@ -49,7 +49,8 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `POST /locale`     | `LocaleController::change`     | przełącznik PL/EN: język do sesji (zalogowanemu też do konta), 303 z powrotem na stronę; inny język niż `pl`/`en` → 400 |
 | `/demos`           | `DemoController::index`        | moje dema z bazy (tylko własne), tabela z filtrem `?map=`; statystyki i `?outcome=` na razie przykładowe |
 | `POST /demos`      | `DemoController::upload`       | upload formularzem (bez JS): sukces → 303 na `/demos?uploaded=1`, błąd walidacji → 422 z komunikatem, ciało większe niż `post_max_size` → 413 |
-| `/demos/{id}`      | `DemoController::show`         | szczegóły gotowego dema; cudze, nieistniejące lub niegotowe id → 404 |
+| `/demos/{id}`      | `DemoController::show`         | przegrane pojedynki śledzonego gracza z diagnozą i progiem, rundy, wynik, czas meczu, „powtarza się N×”; `?duel=<id>` wybiera pojedynek (nie cyfry → 400, cudzy → 404); cudze, nieistniejące lub niegotowe id → 404 |
+| `POST /demos/{id}/player` | `DemoController::choosePlayer` | „Którym graczem jesteś?” dla jednego dema (gdy Steam ID z konta nie pasuje albo go brak): sukces → 303 na `/demos/{id}`, zły Steam ID → 400, gracz spoza dema albo cudze demo → 404 |
 | `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa    |
 | `/training`        | `TrainingController::index`    | zestawy treningowe                             |
 | `/admin`           | `AdminController::index`       | panel administratora                           |
@@ -58,7 +59,7 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | każda inna         | `DefaultController::error`     | strona 404                                     |
 
 Dostęp: `/login` i `/register` (GET i POST) tylko dla gościa (zalogowany → 303 na `/demos`); `/demos`, `/demos/{id}`, `/hotspots`,
-`/training`, `POST /demos` i `/api/demos…` dla zalogowanego (gość: strona → 303 na `/login`, `/api` → 401 JSON); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
+`/training`, `POST /demos`, `POST /demos/{id}/player` i `/api/demos…` dla zalogowanego (gość: strona → 303 na `/login`, `/api` → 401 JSON); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
 `/`, `POST /logout` i `POST /locale` dla każdego. Sprawdza to `AccessGuard` przed kontrolerem, więc ukryty link to nie jedyna ochrona.
 
 Ścieżki `/api/*` odpowiadają JSON-em, także błędami: `{"data": {...}}` albo `{"error": {"code": "not_found", "status": 404}}` (401 zamiast przekierowania, 403, 404, 400, 413, 503).

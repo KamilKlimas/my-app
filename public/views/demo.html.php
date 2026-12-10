@@ -1,4 +1,6 @@
 <?php
+use App\Model\Tracking;
+
 require __DIR__ . '/partials/header.html.php';
 
 $playedAt = $demo->playedAt;
@@ -55,6 +57,30 @@ assert($demo->mapName !== null);
                 <button type="submit" disabled><?= $e($t('demo.build_set', ['count' => (int) $trainableCount])) ?></button>
             </form>
         </header>
+
+        <?php if ($tracking !== Tracking::Tracked): ?>
+            <section aria-labelledby="player-heading">
+                <h2 id="player-heading"><?= $e($t('demo.player.heading')) ?></h2>
+                <?php if ($tracking === Tracking::NoSteamId): ?>
+                    <p><?= $e($t('demo.player.no_steam_id')) ?> <a href="/account"><?= $e($t('demo.player.add_steam_id')) ?></a></p>
+                <?php else: ?>
+                    <p><?= $e($t('demo.player.not_in_demo')) ?></p>
+                <?php endif; ?>
+
+                <?php if ($players !== []): ?>
+                    <form method="post" action="/demos/<?= (int) $demo->id ?>/player">
+                        <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
+                        <label for="tracked-player"><?= $e($t('demo.player.label')) ?></label>
+                        <select id="tracked-player" name="steam_id">
+                            <?php foreach ($players as $player): ?>
+                                <option value="<?= $e($player->steamId->value) ?>"><?= $e($player->name) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="submit"><?= $e($t('demo.player.submit')) ?></button>
+                    </form>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
 
         <?php if ($selectedDuel !== null): ?>
             <section aria-labelledby="radar-heading">

@@ -214,6 +214,12 @@ return [
     'demo.add_to_set' => 'Add to training set',
     'demo.not_trainable' => 'Not trainable',
     'demo.repeats' => 'Repeats {count}× in the {days, plural, one {# day} other {# days}} up to this upload',
+    'demo.player.heading' => 'Which player are you?',
+    'demo.player.no_steam_id' => 'Your account has no Steam ID, so we do not know which player you are. Pick yourself for this demo, or add the ID once for all demos.',
+    'demo.player.add_steam_id' => 'Add your Steam ID',
+    'demo.player.not_in_demo' => 'The Steam ID on your account did not play in this demo. Pick the player you were in this match.',
+    'demo.player.label' => 'Player',
+    'demo.player.submit' => 'Show my duels',
     'demo.no_duels' => 'No lost duels of yours in this demo.',
 
     'hotspots.lead' => 'Where you lose duels most often, across all your demos.',

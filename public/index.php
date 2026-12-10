@@ -110,6 +110,7 @@ try {
     $routing->get('/demos', $demoController, 'index', Access::User);
     $routing->post('/demos', $demoController, 'upload', Access::User);
     $routing->get('/demos/{id}', $demoController, 'show', Access::User);
+    $routing->post('/demos/{id}/player', $demoController, 'choosePlayer', Access::User);
     $routing->get('/hotspots', $hotspotController, 'index', Access::User);
     $routing->get('/training', $trainingController, 'index', Access::User);
     $routing->get('/admin', $adminController, 'index', Access::Admin);

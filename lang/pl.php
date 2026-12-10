@@ -214,6 +214,12 @@ return [
     'demo.add_to_set' => 'Dodaj do zestawu treningowego',
     'demo.not_trainable' => 'Nie do wytrenowania',
     'demo.repeats' => 'Powtarza się {count}× w ciągu {days, plural, one {# dnia} other {# dni}} do tego wgrania',
+    'demo.player.heading' => 'Którym graczem jesteś?',
+    'demo.player.no_steam_id' => 'Twoje konto nie ma Steam ID, więc nie wiemy, którym graczem jesteś. Wybierz siebie dla tego dema albo dodaj ID raz dla wszystkich dem.',
+    'demo.player.add_steam_id' => 'Dodaj Steam ID',
+    'demo.player.not_in_demo' => 'Steam ID z Twojego konta nie grało w tym demie. Wybierz gracza, którym byłeś w tym meczu.',
+    'demo.player.label' => 'Gracz',
+    'demo.player.submit' => 'Pokaż moje pojedynki',
     'demo.no_duels' => 'W tym demie nie masz przegranych pojedynków.',
 
     'hotspots.lead' => 'Gdzie najczęściej przegrywasz pojedynki, ze wszystkich Twoich dem.',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Http\BadRequest;
 use App\Http\CurrentUser;
 use App\Http\NotFound;
 use App\Http\Query;
@@ -12,6 +13,9 @@ use App\Http\UploadedFile;
 use App\Model\Demo;
 use App\Model\DemoStatus;
 use App\Model\Duel;
+use App\Model\InvalidSteamId;
+use App\Model\SteamId;
+use App\Model\Tracking;
 use App\Model\User;
 use App\Repository\PatternRepository;
 use App\Service\DemoService;
@@ -74,6 +78,21 @@ final class DemoController extends AppController
         }
 
         $this->renderDemo($demo, $user);
+    }
+
+    public function choosePlayer(int $id): void
+    {
+        try {
+            $steamId = SteamId::fromInput((new Query($_POST))->string('steam_id', ''));
+        } catch (InvalidSteamId) {
+            throw new BadRequest('steam_id must be a SteamID64');
+        }
+
+        if (!$this->duelService->choosePlayer($this->user()->id, $id, $steamId)) {
+            throw new NotFound();
+        }
+
+        throw new Redirect('/demos/' . $id);
     }
 
     private function user(): User
@@ -139,12 +158,16 @@ final class DemoController extends AppController
             throw new NotFound();
         }
 
+        $tracking = $this->duelService->trackingFor($user->id, $demo->id);
+
         $this->view->render('demo', [
             'pageTitle' => 'demo.title',
             'pageTitleParameters' => ['map' => $demo->mapName],
             'activeNav' => 'demos',
             'user' => $user,
             'demo' => $demo,
+            'tracking' => $tracking,
+            'players' => $tracking === Tracking::Tracked ? [] : $this->duelService->playersFor($user->id, $demo->id),
             'duels' => $duels,
             'trainableCount' => count(array_filter($duels, static fn (Duel $duel): bool => $duel->trainable)),
             'selectedDuel' => $selectedDuel,

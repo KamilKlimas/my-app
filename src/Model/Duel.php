@@ -18,6 +18,7 @@ final readonly class Duel
         public ?DuelContact $contact,
         public Position $killerPosition,
         public Position $deathPosition,
+        public int $deathLevel,
         public string $victimWeapon,
         public string $killerWeapon,
         public ?float $speedAtShot,

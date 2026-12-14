@@ -57,3 +57,12 @@ export function uploadDemo(file) {
 export function getDemoStatus(id, signal) {
     return request(`/api/demos/${encodeURIComponent(id)}/status`, { signal });
 }
+
+export function getDuelRadar(id, signal) {
+    return request(`/api/duels/${encodeURIComponent(id)}`, { signal });
+}
+
+// search is the page's own query string ("" or "?map=…"), so the canvas shows what the server-rendered table shows.
+export function getHotspotRadar(search, signal) {
+    return request(`/api/hotspots${search}`, { signal });
+}

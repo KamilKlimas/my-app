@@ -308,7 +308,7 @@ final class DuelServiceTest extends TestCase
 
         return new Duel(
             $id, $demoId, $id, SteamId::fromInput(self::PLAYER), SteamId::fromInput(self::OTHER_PLAYER), Side::Terrorist, 1000 * $id,
-            null, $here, $here, 'AK-47', 'awp', null, null, false, 1, $trainable, [],
+            null, $here, $here, 0, 'AK-47', 'awp', null, null, false, 1, $trainable, [],
         );
     }
 

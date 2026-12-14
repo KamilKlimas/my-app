@@ -24,10 +24,11 @@ final class PdoDuelRepository implements DuelRepository
     private const string SELECT = 'SELECT t.id, t.demo_id, t.round_number, t.victim_steam_id, t.killer_steam_id, t.victim_side,'
         . ' t.first_contact_tick, t.death_tick, t.contact_x, t.contact_y, t.contact_z, t.contact_pitch, t.contact_yaw,'
         . ' t.spawn_x, t.spawn_y, t.spawn_z, t.spawn_pitch, t.spawn_yaw, t.killer_x, t.killer_y, t.killer_z,'
-        . ' t.death_x, t.death_y, t.death_z, t.victim_weapon, t.killer_weapon, t.crosshair_offset_deg,'
+        . ' t.death_x, t.death_y, t.death_z, map_level(t.death_z, m.lower_level_max_z) AS death_level, t.victim_weapon, t.killer_weapon, t.crosshair_offset_deg,'
         . ' t.speed_at_shot, t.time_to_damage_ms, t.flashed, t.enemies_involved, t.trainable,'
         . ' c.code, x.measured_value, c.threshold, c.unit, c.severity, c.trainable AS code_trainable'
         . ' FROM v_tracked_duels t'
+        . ' JOIN maps m ON m.id = t.map_id'
         . ' LEFT JOIN duel_diagnoses x ON x.duel_id = t.id'
         . ' LEFT JOIN diagnosis_types c ON c.id = x.diagnosis_type_id';
 
@@ -166,6 +167,7 @@ final class PdoDuelRepository implements DuelRepository
             $this->contact($row),
             $this->position($row, 'killer'),
             $this->position($row, 'death'),
+            (int) $row['death_level'],
             (string) $row['victim_weapon'],
             (string) $row['killer_weapon'],
             $this->nullableFloat($row['speed_at_shot']),

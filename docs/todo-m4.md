@@ -436,14 +436,20 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when (curl with a session cookie):** own duel 200 with `{"data": …}`; foreign 404; guest 401; `?map[]=x` 400; the numbers equal the HTML page's.
 
 ### T22. Radar canvas  (D6)
-- [ ] `public/js/radar.js` (ES module, loaded by the footer partial on the two pages; all network calls through `api.js`): fetches the payload from T21, loads the map image (`maps.radar_image_path` from T8a; a plain grid when it is NULL),
+- [x] Done 2026-12-14: `public/js/radar.js` + `partials/radar.html.php` + `radar.css` (linked globally like `demos.css`; the module is loaded on every page and does nothing without `[data-radar]`, like `demo-upload.js`).
+  One source of truth on the demo page: the metrics moved from the selected-duel block into every list item, the radar heading is copied from the clicked item, so a click only refetches the canvas (`pushState`/`popstate`);
+  `Duel::$deathLevel` (`map_level()` in `PdoDuelRepository`'s SELECT) puts "lower level" in the list. Hotspots: the table's spot name is a button (disabled until the payload loads) that rings the spot on hover, focus and click (pinned, `aria-pressed`);
+  the "All spots" list also names the main issue. The figure is `hidden` until the script runs, so without JS only the lists and table show. Checked: PHPUnit 402 green, `php -l`, `node --check` on the JS,
+  curl as nightowl and admin: `/demos/1`, `/demos/2`, `/demos/4`, `/hotspots` 200 without PHP warnings and with the markup, `/demos/3` 404, `/api/duels/<admin duel>` as nightowl 404 JSON, `/js/radar.js` and `/css/radar.css` 200.
+  Not checked by the agent (no browser): the drawing itself, positions against the in-game overview, both themes, 360/768/1440 px, keyboard order.
+- [x] `public/js/radar.js` (ES module, loaded by the footer partial on the two pages; all network calls through `api.js`): fetches the payload from T21, loads the map image (`maps.radar_image_path` from T8a; a plain grid when it is NULL),
   draws on a `<canvas>`: you, the killer, the line of sight, the aim line from your yaw, other deaths (demo page) and circles with area ∝ deaths (Hotspots page).
   D10: one level at a time; a level switch (real buttons, so it works by keyboard) only when the map has a lower image; the demo page opens on the level of the victim's death.
   The list and the table name the level ("lower level") so they stay a full text alternative.
-- [ ] Rendering rules: scale the backing store by `devicePixelRatio`; redraw on resize (360/768/1440 px, no horizontal scrolling); read colours from the CSS custom properties with `getComputedStyle` and redraw when `data-theme` changes
+- [x] Rendering rules: scale the backing store by `devicePixelRatio`; redraw on resize (360/768/1440 px, no horizontal scrolling); read colours from the CSS custom properties with `getComputedStyle` and redraw when `data-theme` changes
   (new colour tokens in **both** theme blocks of `variables.css`); `public/css/radar.css` linked before `states.css`.
-- [ ] Accessibility: `<canvas role="img" aria-label="…">` with fallback content; the **duel list and the spots table stay server-rendered** and are the text alternative; selecting a duel is a normal link/button, so keyboard use never needs the canvas.
-- [ ] Behaviour: clicking a duel (or a spot row) refetches and redraws without a page load; loading and error states shown in a `role="status"` element as in `demo-status.js`; texts come from `$t` through `data-*` attributes and are inserted with `textContent`; 401/403 reads as "session expired".
+- [x] Accessibility: `<canvas role="img" aria-label="…">` with fallback content; the **duel list and the spots table stay server-rendered** and are the text alternative; selecting a duel is a normal link/button, so keyboard use never needs the canvas.
+- [x] Behaviour: clicking a duel (or a spot row) refetches and redraws without a page load; loading and error states shown in a `role="status"` element as in `demo-status.js`; texts come from `$t` through `data-*` attributes and are inserted with `textContent`; 401/403 reads as "session expired".
   Without JS the page still works with the list and table.
 - **Done when:** a known death lands on the right place compared with the in-game overview; dark and light theme both readable; a foreign or deleted duel shows the error state, not a blank canvas; keyboard order sane.
 

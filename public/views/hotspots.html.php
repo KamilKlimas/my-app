@@ -38,22 +38,31 @@
                     </h2>
                     <p><?= $e($t('hotspots.radar.legend')) ?></p>
 
-                    <figure>
-                        <div role="img" aria-label="<?= $e($t('hotspots.radar.label', ['map' => $mapName])) ?>">
-                            <?= $e($t('demo.radar.placeholder', ['map' => $mapName])) ?>
-                        </div>
-                        <ol>
-                            <?php foreach ($spots as $spot): ?>
-                                <li data-x="<?= $e($spot['x']) ?>" data-y="<?= $e($spot['y']) ?>" data-level="<?= (int) $spot['level'] ?>">
-                                    <?= $e($t('hotspots.spot', ['x' => $spot['cellX'], 'y' => $spot['cellY'], 'level' => $spot['level']])) ?>:
-                                    <?= $e($t('hotspots.deaths', ['count' => $spot['deaths']])) ?>
-                                </li>
-                            <?php endforeach; ?>
-                        </ol>
-                        <figcaption>
-                            <?= $e($t('hotspots.source')) ?> <code>v_death_hotspots</code>
+                    <figure class="radar" data-radar="hotspots" hidden>
+                        <?php $radarLabel = $t('hotspots.radar.label', ['map' => $mapName]); ?>
+                        <?php require __DIR__ . '/partials/radar.html.php'; ?>
+                        <figcaption class="radar__caption">
+                            <p><?= $e($t('hotspots.radar.colour')) ?></p>
+                            <ul class="radar__legend">
+                                <?php foreach (\App\Model\DiagnosisCode::cases() as $code): ?>
+                                    <li><span class="radar-key radar-key--<?= $e($code->value) ?>" aria-hidden="true"></span><?= $e($t('issue.' . $code->value)) ?></li>
+                                <?php endforeach; ?>
+                                <li><span class="radar-key radar-key--neutral" aria-hidden="true"></span><?= $e($t('hotspots.issue_none')) ?></li>
+                            </ul>
                         </figcaption>
                     </figure>
+
+                    <h3><?= $e($t('hotspots.spots')) ?></h3>
+                    <ol>
+                        <?php foreach ($spots as $spot): ?>
+                            <li>
+                                <?= $e($t('hotspots.spot', ['x' => $spot['cellX'], 'y' => $spot['cellY'], 'level' => $spot['level']])) ?>:
+                                <?= $e($t('hotspots.deaths', ['count' => $spot['deaths']])) ?>
+                                &middot; <?= $e($spot['issue'] === null ? $t('hotspots.issue_none') : $t('issue.' . $spot['issue']->value)) ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                    <p><small><?= $e($t('hotspots.source')) ?> <code>v_death_hotspots</code></small></p>
                 </section>
 
                 <section aria-labelledby="top-spots-heading">
@@ -70,8 +79,14 @@
                         </thead>
                         <tbody>
                             <?php foreach ($topSpots as $spot): ?>
-                                <tr>
-                                    <th scope="row"><?= $e($t('hotspots.spot', ['x' => $spot['cellX'], 'y' => $spot['cellY'], 'level' => $spot['level']])) ?></th>
+                                <?php $spotName = $t('hotspots.spot', ['x' => $spot['cellX'], 'y' => $spot['cellY'], 'level' => $spot['level']]); ?>
+                                <tr data-radar-row>
+                                    <th scope="row">
+                                        <button type="button" class="radar-spot" disabled aria-pressed="false"
+                                                aria-label="<?= $e($t('hotspots.highlight', ['spot' => $spotName])) ?>"
+                                                data-radar-spot data-x="<?= $e($spot['x']) ?>" data-y="<?= $e($spot['y']) ?>"
+                                                data-level="<?= (int) $spot['level'] ?>" data-deaths="<?= (int) $spot['deaths'] ?>"><?= $e($spotName) ?></button>
+                                    </th>
                                     <td><?= (int) $spot['deaths'] ?></td>
                                     <td>
                                         <?php if ($spot['issue'] === null): ?>

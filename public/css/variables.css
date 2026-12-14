@@ -20,6 +20,25 @@
   --backdrop-image: url("/images/backdrop-train.webp");
   --backdrop-veil: 72%;
 
+  /* Radar canvas (public/js/radar.js reads these): saturated marks with a dark outline, readable on the radar image. */
+  --radar-bg: #0e141b;
+  --radar-grid: #2b3a4b;
+  --radar-outline: #05080b;
+  --radar-you: #2fe0a0;
+  --radar-killer: #ff4d4d;
+  --radar-death: #ffd23f;
+  --radar-sight: #e6ebf0;
+  --radar-ct: #5fb4ff;
+  --radar-t: #f0a84a;
+  --radar-neutral: #9aa5b1;
+  --radar-highlight: #ffffff;
+  --radar-issue-crosshair_off: #ff6b6b;
+  --radar-issue-moving_shot: #ffb347;
+  --radar-issue-slow_reaction: #ffe066;
+  --radar-issue-flashed: #c9a7ff;
+  --radar-issue-not_visible: #5fd3ff;
+  --radar-issue-crossfire: #ff7ad9;
+
   --font-heading: "Barlow Condensed", "Arial Narrow", sans-serif;
   --font-body: "Barlow", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
@@ -68,4 +87,22 @@ html[data-theme="light"] {
   --color-glow: color-mix(in srgb, var(--color-accent) 70%, transparent);
   --backdrop-image: url("/images/backdrop-nuke.webp");
   --backdrop-veil: 30%;
+
+  --radar-bg: #c3c9d0;
+  --radar-grid: #8f9aa7;
+  --radar-outline: #f2f4f6;
+  --radar-you: #0d7a52;
+  --radar-killer: #c81e1e;
+  --radar-death: #8a5a00;
+  --radar-sight: #1b222b;
+  --radar-ct: #1f5fae;
+  --radar-t: #a8580a;
+  --radar-neutral: #56626f;
+  --radar-highlight: #000000;
+  --radar-issue-crosshair_off: #b3261e;
+  --radar-issue-moving_shot: #a35400;
+  --radar-issue-slow_reaction: #7a6000;
+  --radar-issue-flashed: #6b3fb3;
+  --radar-issue-not_visible: #0d6e94;
+  --radar-issue-crossfire: #a3207f;
 }

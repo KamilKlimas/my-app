@@ -81,45 +81,25 @@ assert($demo->mapName !== null);
         <?php endif; ?>
 
         <?php if ($selectedDuel !== null): ?>
-            <section aria-labelledby="radar-heading">
-                <h2 id="radar-heading"><?= $e($t('demo.round_heading', ['round' => $selectedDuel->roundNumber])) ?></h2>
-                <p><?= $e($selectedDuel->victimWeapon) ?> vs <?= $e($selectedDuel->killerWeapon) ?></p>
+            <section class="duel-radar" aria-labelledby="radar-heading">
+                <h2 id="radar-heading" data-radar-title><?= $e($t('demo.round_heading', ['round' => $selectedDuel->roundNumber])) ?></h2>
+                <p data-radar-weapons><?= $e($selectedDuel->victimWeapon) ?> vs <?= $e($selectedDuel->killerWeapon) ?><?php if ($selectedDuel->deathLevel === 1): ?> &middot; <?= $e($t('demo.level_lower')) ?><?php endif; ?></p>
 
-                <figure>
-                    <div role="img" aria-label="<?= $e($t('demo.radar.label', ['map' => $demo->mapName])) ?>">
-                        <?= $e($t('demo.radar.placeholder', ['map' => $demo->mapName])) ?>
-                    </div>
-                    <figcaption>
-                        <ul>
-                            <li><?= $e($t('demo.legend.you')) ?></li>
-                            <li><?= $e($t('demo.legend.enemy')) ?></li>
-                            <li><?= $e($t('demo.legend.sight')) ?></li>
-                            <li><?= $e($t('demo.legend.other_deaths')) ?></li>
+                <figure class="radar" data-radar="duel" data-duel-id="<?= (int) $selectedDuel->id ?>" hidden>
+                    <?php $radarLabel = $t('demo.radar.label', ['map' => $demo->mapName]); ?>
+                    <?php require __DIR__ . '/partials/radar.html.php'; ?>
+                    <figcaption class="radar__caption">
+                        <ul class="radar__legend">
+                            <li><span class="radar-key radar-key--you" aria-hidden="true"></span><?= $e($t('demo.legend.you')) ?></li>
+                            <li><span class="radar-key radar-key--killer" aria-hidden="true"></span><?= $e($t('demo.legend.enemy')) ?></li>
+                            <li><span class="radar-key radar-key--sight" aria-hidden="true"></span><?= $e($t('demo.legend.sight')) ?></li>
+                            <li><span class="radar-key radar-key--death" aria-hidden="true"></span><?= $e($t('demo.legend.death')) ?></li>
+                            <li><span class="radar-key radar-key--ct" aria-hidden="true"></span><?= $e($t('demo.legend.other_ct')) ?></li>
+                            <li><span class="radar-key radar-key--t" aria-hidden="true"></span><?= $e($t('demo.legend.other_t')) ?></li>
                         </ul>
                         <small><?= $e($t('demo.radar.note')) ?></small>
                     </figcaption>
                 </figure>
-
-                <h3><?= $e($t('demo.metrics')) ?></h3>
-                <dl>
-                    <?php foreach ([
-                        ['crosshair_offset', $selectedDuel->contact?->crosshairOffsetDeg, '°'],
-                        ['speed_at_shot', $selectedDuel->speedAtShot, 'u/s'],
-                        ['time_to_damage', $selectedDuel->timeToDamageMs, 'ms'],
-                        ['enemies_with_sight', $selectedDuel->enemiesInvolved, ''],
-                    ] as [$metric, $value, $unit]): ?>
-                        <div>
-                            <dt><?= $e($t('demo.metric.' . $metric)) ?></dt>
-                            <dd>
-                                <?php if ($value === null): ?>
-                                    &mdash;
-                                <?php else: ?>
-                                    <?= (int) round($value) ?> <small><?= $e($unit) ?></small>
-                                <?php endif; ?>
-                            </dd>
-                        </div>
-                    <?php endforeach; ?>
-                </dl>
             </section>
         <?php endif; ?>
 
@@ -135,16 +115,33 @@ assert($demo->mapName !== null);
                     <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                     <ol>
                         <?php foreach ($duels as $duel): ?>
-                            <li<?= $duel->id === $selectedDuel?->id ? ' aria-current="true"' : '' ?>>
+                            <li data-duel="<?= (int) $duel->id ?>"<?= $duel->id === $selectedDuel?->id ? ' aria-current="true"' : '' ?>>
                                 <article>
                                     <header>
                                         <h3>
-                                            <a href="/demos/<?= (int) $demo->id ?>?duel=<?= (int) $duel->id ?>">
-                                                <?= $e($t('demo.round_heading', ['round' => $duel->roundNumber])) ?>
-                                            </a>
+                                            <a href="/demos/<?= (int) $demo->id ?>?duel=<?= (int) $duel->id ?>" data-duel-link="<?= (int) $duel->id ?>"><?= $e($t('demo.round_heading', ['round' => $duel->roundNumber])) ?></a>
                                         </h3>
-                                        <p><?= $e($duel->victimWeapon) ?> vs <?= $e($duel->killerWeapon) ?></p>
+                                        <p data-duel-weapons><?= $e($duel->victimWeapon) ?> vs <?= $e($duel->killerWeapon) ?><?php if ($duel->deathLevel === 1): ?> &middot; <?= $e($t('demo.level_lower')) ?><?php endif; ?></p>
                                     </header>
+                                    <dl class="duel-metrics">
+                                        <?php foreach ([
+                                            ['crosshair_offset', $duel->contact?->crosshairOffsetDeg, '°'],
+                                            ['speed_at_shot', $duel->speedAtShot, 'u/s'],
+                                            ['time_to_damage', $duel->timeToDamageMs, 'ms'],
+                                            ['enemies_with_sight', $duel->enemiesInvolved, ''],
+                                        ] as [$metric, $value, $unit]): ?>
+                                            <div>
+                                                <dt><?= $e($t('demo.metric.' . $metric)) ?></dt>
+                                                <dd>
+                                                    <?php if ($value === null): ?>
+                                                        &mdash;
+                                                    <?php else: ?>
+                                                        <?= (int) round($value) ?> <small><?= $e($unit) ?></small>
+                                                    <?php endif; ?>
+                                                </dd>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </dl>
                                     <ul>
                                         <?php foreach ($duel->diagnoses as $diagnosis): ?>
                                             <li><?= $e($t('diagnosis.' . $diagnosis->code->value, $diagnosis->measuredValue === null || $diagnosis->threshold === null

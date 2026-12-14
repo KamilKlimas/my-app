@@ -48,6 +48,7 @@ if ($user !== null && $user->role === \App\Model\Role::Admin) {
     <link rel="stylesheet" href="/css/layout.css">
     <link rel="stylesheet" href="/css/components.css">
     <link rel="stylesheet" href="/css/demos.css">
+    <link rel="stylesheet" href="/css/radar.css">
     <link rel="stylesheet" href="/css/states.css">
     <link rel="stylesheet" href="/css/responsive.css">
 </head>

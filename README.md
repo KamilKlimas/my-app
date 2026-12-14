@@ -12,7 +12,7 @@ Po etapie M3 (upload i worker) oraz M2 (konta) działają rejestracja, logowanie
 `HttpOnly`, `SameSite=Lax`), role USER i ADMIN, CSRF na każdym POST i tłumaczenia PL/EN. Każda trasa ma poziom dostępu
 (akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
-Strona hotspotów liczy miejsca śmierci z widoku `v_death_hotspots` dla map zalogowanego użytkownika (filtry: mapa, okres, problem, strona; radar jest jeszcze zaślepką).
+Strona hotspotów liczy miejsca śmierci z widoku `v_death_hotspots` dla map zalogowanego użytkownika (filtry: mapa, okres, problem, strona). Radar na `<canvas>` (`public/js/radar.js`, dane z API radaru niżej) rysuje na stronie dema wybrany pojedynek (Ty, linia celowania, przeciwnik, linia wzroku, miejsce śmierci, inne śmierci rundy), a na Hotspots koła o polu proporcjonalnym do liczby śmierci w kolorze głównego problemu; de_nuke ma przełącznik poziomów. Bez JavaScriptu zostają listy i tabela.
 Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki (ze wszystkich gotowych dem, niezależnie od filtrów), kolumny „wynik” i „przegrane pojedynki” oraz filtr `?outcome=` liczą się z danych śledzonego gracza (`demo_players`, `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
 Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny kontener `worker` (Python, `demoparser2`) co 3 s bierze z bazy najstarsze demo `pending`

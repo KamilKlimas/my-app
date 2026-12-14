@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Http\Query;
 use App\Model\DiagnosisCode;
 use App\Model\Hotspot;
 use App\Model\Map;
@@ -20,9 +21,14 @@ final class HotspotService
     ) {
     }
 
-    public function firstMapWithDeathsFor(int $userId): ?string
+    /**
+     * The page and the API read the filter the same way; without a valid map the first map with deaths is preferred.
+     *
+     * @param list<string> $ownedMaps
+     */
+    public function filterFor(int $userId, Query $query, array $ownedMaps): HotspotFilter
     {
-        return $this->hotspots->firstMapWithDeaths($userId);
+        return HotspotFilter::fromQuery($query, $ownedMaps, $this->hotspots->firstMapWithDeaths($userId));
     }
 
     /**

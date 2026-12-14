@@ -9,4 +9,6 @@ use App\Model\Map;
 interface MapRepository
 {
     public function findByName(string $name): ?Map;
+
+    public function findById(int $id): ?Map;
 }

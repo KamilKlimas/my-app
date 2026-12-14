@@ -8,7 +8,10 @@ use App\Model\DiagnosisCode;
 use App\Model\Duel;
 use App\Model\DuelContact;
 use App\Model\DuelDiagnosis;
+use App\Model\DuelRadar;
 use App\Model\Position;
+use App\Model\RadarPoint;
+use App\Model\RoundDeath;
 use App\Model\Side;
 use App\Model\SkippedDuel;
 use App\Model\SkipReason;
@@ -48,6 +51,35 @@ final class PdoDuelRepository implements DuelRepository
         $statement->execute(['user_id' => $userId, 'id' => $duelId]);
 
         return $this->mapRows($statement->fetchAll())[0] ?? null;
+    }
+
+    public function findRadar(int $userId, int $duelId): ?DuelRadar
+    {
+        $statement = $this->database->prepare(
+            'SELECT t.id, t.map_id, t.trainable, t.contact_x, t.contact_y, t.contact_yaw,'
+            . ' map_level(t.contact_z, m.lower_level_max_z) AS contact_level,'
+            . ' t.killer_x, t.killer_y, map_level(t.killer_z, m.lower_level_max_z) AS killer_level,'
+            . ' t.death_x, t.death_y, map_level(t.death_z, m.lower_level_max_z) AS death_level'
+            . ' FROM v_tracked_duels t JOIN maps m ON m.id = t.map_id'
+            . ' WHERE t.user_id = :user_id AND t.id = :id',
+        );
+        $statement->execute(['user_id' => $userId, 'id' => $duelId]);
+        $row = $statement->fetch();
+
+        if ($row === false) {
+            return null;
+        }
+
+        return new DuelRadar(
+            (int) $row['id'],
+            (int) $row['map_id'],
+            (bool) $row['trainable'],
+            $row['contact_x'] === null ? null : $this->radarPoint($row, 'contact'),
+            $this->nullableFloat($row['contact_yaw']),
+            $this->radarPoint($row, 'killer'),
+            $this->radarPoint($row, 'death'),
+            $this->otherDeaths($userId, $duelId),
+        );
     }
 
     public function skippedForDemo(int $userId, int $demoId): array
@@ -198,5 +230,30 @@ final class PdoDuelRepository implements DuelRepository
     private function nullableFloat(mixed $value): ?float
     {
         return $value === null ? null : (float) $value;
+    }
+
+    /** @return list<RoundDeath> */
+    private function otherDeaths(int $userId, int $duelId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT o.victim_side, o.death_x, o.death_y, map_level(o.death_z, m.lower_level_max_z) AS death_level'
+            . ' FROM v_tracked_duels t'
+            . ' JOIN duels o ON o.demo_id = t.demo_id AND o.round_number = t.round_number AND o.id <> t.id'
+            . ' JOIN maps m ON m.id = t.map_id'
+            . ' WHERE t.user_id = :user_id AND t.id = :id'
+            . ' ORDER BY o.death_tick, o.id',
+        );
+        $statement->execute(['user_id' => $userId, 'id' => $duelId]);
+
+        return array_map(
+            fn (array $row): RoundDeath => new RoundDeath(Side::from((string) $row['victim_side']), $this->radarPoint($row, 'death')),
+            $statement->fetchAll(),
+        );
+    }
+
+    /** @param array<string, mixed> $row */
+    private function radarPoint(array $row, string $prefix): RadarPoint
+    {
+        return new RadarPoint((float) $row[$prefix . '_x'], (float) $row[$prefix . '_y'], (int) $row[$prefix . '_level']);
     }
 }

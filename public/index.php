@@ -6,6 +6,8 @@ use App\Controller\AccountController;
 use App\Controller\AdminController;
 use App\Controller\Api\DemoStatusController;
 use App\Controller\Api\DemoUploadController;
+use App\Controller\Api\DuelController as ApiDuelController;
+use App\Controller\Api\HotspotController as ApiHotspotController;
 use App\Controller\DefaultController;
 use App\Controller\DemoController;
 use App\Controller\HotspotController;
@@ -80,12 +82,14 @@ try {
     $localeController = fn (): LocaleController => new LocaleController($session, $currentUser, $accountService);
     $accountController = fn (): AccountController => new AccountController($view, $currentUser, $accountService);
 
+    $mapRepository = new PdoMapRepository($database);
     $demoRepository = new PdoDemoRepository($database);
     $demoService = new DemoService($demoRepository);
     $duelService = new DuelService(
         new PdoDuelRepository($database),
         $demoRepository,
         new PdoPatternRepository($database),
+        $mapRepository,
     );
     $uploadService = new DemoUploadService($demoRepository, new LocalDemoStorage(dirname(__DIR__) . '/storage'));
     $demoController = fn (): DemoController => new DemoController(
@@ -95,7 +99,7 @@ try {
         $uploadService,
         $duelService,
     );
-    $hotspotService = new HotspotService(new PdoHotspotRepository($database), new PdoMapRepository($database));
+    $hotspotService = new HotspotService(new PdoHotspotRepository($database), $mapRepository);
     $hotspotController = fn (): HotspotController => new HotspotController(
         $view,
         $currentUser,
@@ -105,6 +109,13 @@ try {
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
     $demoStatusController = fn (): DemoStatusController => new DemoStatusController($currentUser, $demoService, $json);
     $demoUploadController = fn (): DemoUploadController => new DemoUploadController($currentUser, $uploadService, $json);
+    $apiDuelController = fn (): ApiDuelController => new ApiDuelController($currentUser, $duelService, $json);
+    $apiHotspotController = fn (): ApiHotspotController => new ApiHotspotController(
+        $currentUser,
+        $demoService,
+        $hotspotService,
+        $json,
+    );
     $adminController = fn (): AdminController => new AdminController($view, $currentUser);
 
     $routing = new Routing(new AccessGuard($currentUser, $isApi));
@@ -125,6 +136,8 @@ try {
     $routing->get('/admin', $adminController, 'index', Access::Admin);
     $routing->post('/api/demos', $demoUploadController, 'create', Access::User);
     $routing->get('/api/demos/{id}/status', $demoStatusController, 'show', Access::User);
+    $routing->get('/api/duels/{id}', $apiDuelController, 'show', Access::User);
+    $routing->get('/api/hotspots', $apiHotspotController, 'index', Access::User);
     $routing->get('/', $securityController, 'home', Access::Anyone);
 
     $routeFound = $routing->dispatch(

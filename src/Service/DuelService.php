@@ -7,11 +7,16 @@ namespace App\Service;
 use App\Model\DemoPlayer;
 use App\Model\Duel;
 use App\Model\DuelStats;
+use App\Model\Map;
+use App\Model\RadarPoint;
+use App\Model\RoundDeath;
+use App\Model\Side;
 use App\Model\SkippedDuel;
 use App\Model\SteamId;
 use App\Model\Tracking;
 use App\Repository\DemoRepository;
 use App\Repository\DuelRepository;
+use App\Repository\MapRepository;
 use App\Repository\PatternRepository;
 
 final class DuelService
@@ -22,6 +27,7 @@ final class DuelService
         private readonly DuelRepository $duels,
         private readonly DemoRepository $demos,
         private readonly PatternRepository $patterns,
+        private readonly MapRepository $maps,
     ) {
     }
 
@@ -77,6 +83,42 @@ final class DuelService
         return $this->duels->findOwned($userId, $duelId);
     }
 
+    /**
+     * The duel as radar fractions (RadarProjection); "you" stands at first contact with its yaw, or at the death without contact.
+     *
+     * @return null|array{
+     *     map: Map,
+     *     trainable: bool,
+     *     you: array{x: float, y: float, level: int, yaw: ?float},
+     *     death: array{x: float, y: float, level: int},
+     *     killer: array{x: float, y: float, level: int},
+     *     otherDeaths: list<array{side: Side, x: float, y: float, level: int}>
+     * }
+     */
+    public function radarFor(int $userId, int $duelId): ?array
+    {
+        $duel = $this->duels->findRadar($userId, $duelId);
+        $map = $duel === null ? null : $this->maps->findById($duel->mapId);
+
+        if ($duel === null || $map === null) {
+            return null;
+        }
+
+        $projection = new RadarProjection($map->posX, $map->posY, $map->scale);
+
+        return [
+            'map' => $map,
+            'trainable' => $duel->trainable,
+            'you' => [...$this->project($duel->contact ?? $duel->death, $projection), 'yaw' => $duel->contactYaw],
+            'death' => $this->project($duel->death, $projection),
+            'killer' => $this->project($duel->killer, $projection),
+            'otherDeaths' => array_map(
+                fn (RoundDeath $other): array => ['side' => $other->victimSide, ...$this->project($other->death, $projection)],
+                $duel->otherDeaths,
+            ),
+        ];
+    }
+
     /** @return list<DemoPlayer> */
     public function playersFor(int $userId, int $demoId): array
     {
@@ -110,5 +152,11 @@ final class DuelService
         }
 
         return new DuelStats($this->demos->countReadyForUser($userId), $lost, $trainable, $primaryCounts);
+    }
+
+    /** @return array{x: float, y: float, level: int} */
+    private function project(RadarPoint $point, RadarProjection $projection): array
+    {
+        return [...$projection->project($point->x, $point->y), 'level' => $point->level];
     }
 }

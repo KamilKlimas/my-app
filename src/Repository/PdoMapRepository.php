@@ -8,19 +8,31 @@ use App\Model\Map;
 
 final class PdoMapRepository implements MapRepository
 {
+    private const string SELECT = 'SELECT id, name, pos_x, pos_y, scale, radar_image_path, lower_level_max_z, lower_radar_image_path FROM maps';
+
     public function __construct(private readonly \PDO $database)
     {
     }
 
     public function findByName(string $name): ?Map
     {
-        $statement = $this->database->prepare(
-            'SELECT id, name, pos_x, pos_y, scale, radar_image_path, lower_level_max_z, lower_radar_image_path'
-            . ' FROM maps WHERE name = :name',
-        );
+        $statement = $this->database->prepare(self::SELECT . ' WHERE name = :name');
         $statement->execute(['name' => $name]);
-        $row = $statement->fetch();
 
+        return $this->mapRow($statement->fetch());
+    }
+
+    public function findById(int $id): ?Map
+    {
+        $statement = $this->database->prepare(self::SELECT . ' WHERE id = :id');
+        $statement->execute(['id' => $id]);
+
+        return $this->mapRow($statement->fetch());
+    }
+
+    /** @param array<string, mixed>|false $row */
+    private function mapRow(array|false $row): ?Map
+    {
         if ($row === false) {
             return null;
         }

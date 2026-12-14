@@ -9,7 +9,11 @@ use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
 use App\Model\DiagnosisCode;
 use App\Model\Duel;
+use App\Model\DuelRadar;
+use App\Model\Map;
 use App\Model\Position;
+use App\Model\RadarPoint;
+use App\Model\RoundDeath;
 use App\Model\Side;
 use App\Model\SkippedDuel;
 use App\Model\SkipReason;
@@ -18,6 +22,7 @@ use App\Model\Tracking;
 use App\Service\DuelService;
 use App\Tests\Unit\Fixture\InMemoryDemoRepository;
 use App\Tests\Unit\Fixture\InMemoryDuelRepository;
+use App\Tests\Unit\Fixture\InMemoryMapRepository;
 use App\Tests\Unit\Fixture\InMemoryPatternRepository;
 use PHPUnit\Framework\TestCase;
 
@@ -25,6 +30,8 @@ final class DuelServiceTest extends TestCase
 {
     private const string PLAYER = '76561198000000001';
     private const string OTHER_PLAYER = '76561198000000002';
+
+    private const int MIRAGE = 5;
 
     private InMemoryDuelRepository $duels;
     private InMemoryDemoRepository $demos;
@@ -40,7 +47,9 @@ final class DuelServiceTest extends TestCase
         $this->demos->add($this->demo(3, 10, DemoStatus::Failed));
         $this->demos->add($this->demo(4, 20, DemoStatus::Ready));
         $this->patterns = new InMemoryPatternRepository();
-        $this->service = new DuelService($this->duels, $this->demos, $this->patterns);
+        $maps = new InMemoryMapRepository();
+        $maps->add(new Map(self::MIRAGE, 'de_mirage', -3230.0, 1713.0, 5.0, 'images/radars/de_mirage.webp', null, null));
+        $this->service = new DuelService($this->duels, $this->demos, $this->patterns, $maps);
     }
 
     public function testSelectDuelWithoutIdPicksFirstTrainableDuel(): void
@@ -220,6 +229,69 @@ final class DuelServiceTest extends TestCase
         $this->duels->add(20, $this->duel(4, true, 4));
 
         $this->assertSame([], $this->service->lostCountsFor(10));
+    }
+
+    public function testRadarProjectsYouAtFirstContactWithItsYaw(): void
+    {
+        $this->duels->addRadar(10, $this->radar(new RadarPoint(-670.0, 433.0, 0), 45.0));
+
+        $radar = $this->service->radarFor(10, 7);
+
+        $this->assertSame('de_mirage', $radar['map']->name);
+        $this->assertEqualsWithDelta(['x' => 0.5, 'y' => 0.25, 'level' => 0, 'yaw' => 45.0], $radar['you'], 1e-9);
+        $this->assertTrue($radar['trainable']);
+    }
+
+    public function testRadarWithoutContactPutsYouAtTheDeathWithoutYaw(): void
+    {
+        $this->duels->addRadar(10, $this->radar(null, null));
+
+        $radar = $this->service->radarFor(10, 7);
+
+        $this->assertEqualsWithDelta(['x' => 0.0, 'y' => 0.0, 'level' => 1, 'yaw' => null], $radar['you'], 1e-9);
+        $this->assertSame($radar['death'], ['x' => $radar['you']['x'], 'y' => $radar['you']['y'], 'level' => 1]);
+    }
+
+    public function testRadarProjectsKillerAndOtherDeathsWithTheirSidesAndLevels(): void
+    {
+        $this->duels->addRadar(10, $this->radar(null, null));
+
+        $radar = $this->service->radarFor(10, 7);
+
+        $this->assertEqualsWithDelta(['x' => 1.0, 'y' => 1.0, 'level' => 0], $radar['killer'], 1e-9);
+        $this->assertEqualsWithDelta(
+            [['side' => Side::Terrorist, 'x' => 0.5, 'y' => 0.5, 'level' => 1]],
+            $radar['otherDeaths'],
+            1e-9,
+        );
+    }
+
+    public function testRadarOfAnotherUsersDuelIsNull(): void
+    {
+        $this->duels->addRadar(20, $this->radar(null, null));
+
+        $this->assertNull($this->service->radarFor(10, 7));
+    }
+
+    public function testRadarOfDuelOnUnknownMapIsNull(): void
+    {
+        $this->duels->addRadar(10, $this->radar(null, null, mapId: 99));
+
+        $this->assertNull($this->service->radarFor(10, 7));
+    }
+
+    private function radar(?RadarPoint $contact, ?float $yaw, int $mapId = self::MIRAGE): DuelRadar
+    {
+        return new DuelRadar(
+            7,
+            $mapId,
+            $contact !== null,
+            $contact,
+            $yaw,
+            new RadarPoint(1890.0, -3407.0, 0),
+            new RadarPoint(-3230.0, 1713.0, 1),
+            [new RoundDeath(Side::Terrorist, new RadarPoint(-670.0, -847.0, 1))],
+        );
     }
 
     private function demo(int $id, int $userId, DemoStatus $status): Demo

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Service;
 
+use App\Http\Query;
 use App\Model\DiagnosisCode;
 use App\Model\Hotspot;
 use App\Model\Map;
@@ -136,17 +137,30 @@ final class HotspotServiceTest extends TestCase
         return new Hotspot($cellX, $cellY, $level, $deaths, 1, DiagnosisCode::CrosshairOff, $mainIssueDeaths);
     }
 
-    public function testFirstMapWithDeathsComesFromTheUsersOwnRows(): void
+    public function testFilterWithoutMapPrefersTheUsersFirstMapWithDeaths(): void
     {
-        $this->hotspots->setFirstMapWithDeaths(self::USER, 'de_mirage');
+        $this->hotspots->setFirstMapWithDeaths(self::USER, 'de_nuke');
 
-        $this->assertSame('de_mirage', $this->service->firstMapWithDeathsFor(self::USER));
+        $filter = $this->service->filterFor(self::USER, new Query([]), ['de_mirage', 'de_nuke']);
+
+        $this->assertSame('de_nuke', $filter->map);
     }
 
-    public function testUserWithoutDeathsHasNoFirstMapWithDeaths(): void
+    public function testFilterIgnoresAnotherUsersFirstMapWithDeaths(): void
     {
-        $this->hotspots->setFirstMapWithDeaths(self::USER, 'de_mirage');
+        $this->hotspots->setFirstMapWithDeaths(self::OTHER_USER, 'de_nuke');
 
-        $this->assertNull($this->service->firstMapWithDeathsFor(self::OTHER_USER));
+        $filter = $this->service->filterFor(self::USER, new Query([]), ['de_mirage', 'de_nuke']);
+
+        $this->assertSame('de_mirage', $filter->map);
+    }
+
+    public function testFilterFallsBackToDefaultsForUnknownValues(): void
+    {
+        $query = new Query(['map' => 'de_vertigo', 'days' => '5', 'issue' => 'lag', 'side' => 'spectator']);
+
+        $filter = $this->service->filterFor(self::USER, $query, ['de_mirage']);
+
+        $this->assertSame(['map' => 'de_mirage', 'days' => 'all', 'issue' => 'all', 'side' => 'both'], $filter->queryValues());
     }
 }

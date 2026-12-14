@@ -27,11 +27,7 @@ final class HotspotController extends AppController
     {
         $user = $this->user();
         $mapNames = $this->demoService->mapNamesFor($user->id);
-        $filter = HotspotFilter::fromQuery(
-            new Query($_GET),
-            $mapNames,
-            $this->hotspotService->firstMapWithDeathsFor($user->id),
-        );
+        $filter = $this->hotspotService->filterFor($user->id, new Query($_GET), $mapNames);
         $selected = $filter->queryValues();
         $report = $this->hotspotService->reportFor($user->id, $filter);
 

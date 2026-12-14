@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Fixture;
 
 use App\Model\Duel;
+use App\Model\DuelRadar;
 use App\Model\SkippedDuel;
 use App\Repository\DuelRepository;
 
@@ -12,6 +13,9 @@ final class InMemoryDuelRepository implements DuelRepository
 {
     /** @var list<array{userId: int, duel: Duel}> */
     private array $duels = [];
+
+    /** @var list<array{userId: int, radar: DuelRadar}> */
+    private array $radars = [];
 
     /** @var array<int, list<array{code: ?string, lost: int, trainable: int}>> */
     private array $primaryCounts = [];
@@ -22,6 +26,11 @@ final class InMemoryDuelRepository implements DuelRepository
     public function add(int $userId, Duel $duel): void
     {
         $this->duels[] = ['userId' => $userId, 'duel' => $duel];
+    }
+
+    public function addRadar(int $userId, DuelRadar $radar): void
+    {
+        $this->radars[] = ['userId' => $userId, 'radar' => $radar];
     }
 
     public function addSkipped(int $userId, int $demoId, SkippedDuel $duel): void
@@ -50,6 +59,17 @@ final class InMemoryDuelRepository implements DuelRepository
         foreach ($this->duels as $entry) {
             if ($entry['userId'] === $userId && $entry['duel']->id === $duelId) {
                 return $entry['duel'];
+            }
+        }
+
+        return null;
+    }
+
+    public function findRadar(int $userId, int $duelId): ?DuelRadar
+    {
+        foreach ($this->radars as $entry) {
+            if ($entry['userId'] === $userId && $entry['radar']->duelId === $duelId) {
+                return $entry['radar'];
             }
         }
 

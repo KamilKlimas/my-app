@@ -57,16 +57,51 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `/admin`           | `AdminController::index`       | panel administratora                           |
 | `POST /api/demos` | `Api\DemoUploadController::create` | upload dla JS (`fetch`): 202 `{id, status}` albo 422 z kodem błędu; gość → 401 JSON |
 | `GET /api/demos/{id}/status` | `Api\DemoStatusController::show` | JSON ze statusem i postępem własnego dema; gość → 401 JSON, cudze lub nieistniejące id → 404 JSON |
+| `GET /api/duels/{id}` | `Api\DuelController::show` | dane radaru jednego pojedynku (kształt niżej); gość → 401, cudzy, nieistniejący albo nie śledzonego gracza → 404 JSON |
+| `GET /api/hotspots` | `Api\HotspotController::index` | dane radaru Hotspots z tymi samymi filtrami co `/hotspots` (kształt niżej); tablica w query → 400 JSON |
 | każda inna         | `DefaultController::error`     | strona 404                                     |
 
 Dostęp: `/login` i `/register` (GET i POST) tylko dla gościa (zalogowany → 303 na `/demos`); `/demos`, `/demos/{id}`, `/hotspots`,
-`/training`, `POST /demos`, `POST /demos/{id}/player` i `/api/demos…` dla zalogowanego (gość: strona → 303 na `/login`, `/api` → 401 JSON); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
+`/training`, `POST /demos`, `POST /demos/{id}/player`, `/api/demos…`, `/api/duels/{id}` i `/api/hotspots` dla zalogowanego (gość: strona → 303 na `/login`, `/api` → 401 JSON); `/admin` tylko dla ADMIN (USER → 403, gość → 303 na `/login`);
 `/`, `POST /logout` i `POST /locale` dla każdego. Sprawdza to `AccessGuard` przed kontrolerem, więc ukryty link to nie jedyna ochrona.
 
 Ścieżki `/api/*` odpowiadają JSON-em, także błędami: `{"data": {...}}` albo `{"error": {"code": "not_found", "status": 404}}` (401 zamiast przekierowania, 403, 404, 400, 413, 503).
 POST pod `/api/*` przyjmuje token CSRF w nagłówku `X-CSRF-Token` (formularze dalej w polu `_csrf`).
 Na `/demos` skrypty z `public/js/` (`api.js` to jedyne miejsce z `fetch`) wysyłają demo bez przeładowania (`POST /api/demos`) i co 3 s odpytują o status, aż będzie `ready` albo `failed`; bez JS działa zwykły formularz.
 Przykład: `curl -i -b jar http://localhost:8080/api/demos/1/status`.
+
+**API radaru** (dla rysowania na `<canvas>`). Współrzędne to ułamki 0–1 obrazu radaru (`x` od lewej, `y` od góry, z `RadarProjection`), nigdy jednostki świata.
+`level`: 0 = poziom domyślny, 1 = dolny (de_nuke, gdy `lowerImage` nie jest `null`; reguła w funkcji SQL `map_level()`). Ścieżki obrazów są od korzenia strony.
+
+```json
+GET /api/duels/{id}
+{"data": {
+  "map": {"name": "de_nuke", "image": "/images/radars/de_nuke.webp", "lowerImage": "/images/radars/de_nuke_lower.webp"},
+  "trainable": true,
+  "you":    {"x": 0.56, "y": 0.50, "level": 0, "yaw": 170},
+  "death":  {"x": 0.57, "y": 0.50, "level": 0},
+  "killer": {"x": 0.52, "y": 0.53, "level": 0},
+  "otherDeaths": [{"side": "CT", "x": 0.55, "y": 0.56, "level": 0}]
+}}
+```
+
+- `you`: gracz w chwili pierwszego kontaktu (tam też stoi `killer`), `yaw` w stopniach jak w grze: 0 = w prawo (+x), 90 = w górę radaru (+y), przeciwnie do wskazówek zegara, zakres −180…180.
+  Bez kontaktu (zabójca niewidoczny, `trainable: false`) `you` to miejsce śmierci, a `yaw` to `null`.
+- `death`: miejsce śmierci (ten sam punkt co w Hotspots); `otherDeaths`: pozostałe śmierci tej rundy, wszystkich graczy, `side` ofiary `CT` albo `T`.
+
+```json
+GET /api/hotspots?map=de_inferno&days=7|30|90|all&issue=<kod>|all&side=both|ct|t
+{"data": {
+  "map": {"name": "de_inferno", "image": "/images/radars/de_inferno.webp", "lowerImage": null},
+  "filter": {"map": "de_inferno", "days": "all", "issue": "all", "side": "both"},
+  "totalDeaths": 7,
+  "spots": [{"x": 0.80, "y": 0.69, "level": 0, "deaths": 4, "mainIssue": "crossfire"}]
+}}
+```
+
+- `filter`: wartości faktycznie użyte (nieznana wartość wraca do domyślnej, jak na stronie); `map: null` i `filter.map: ""`, gdy użytkownik nie ma żadnej mapy.
+- `spots`: wszystkie miejsca (tabela na stronie pokazuje 10), najwięcej śmierci pierwsze, środek komórki 256 jednostek; `mainIssue`: kod najczęstszej głównej diagnozy albo `null`.
+  `totalDeaths` i liczby są te same co na `/hotspots`, bo strona i API wołają to samo zapytanie.
 
 `{id}` dopasowuje tylko cyfry, więc np. `/demos/abc` nie pasuje do żadnej trasy i zwraca 404.
 Parametr query podany jako tablica (np. `/demos?map[]=x`) kończy się stroną 400. Każdy błąd (400, 401, 403, 404, 413, 503) to wyjątek `HttpException`, który `public/index.php`

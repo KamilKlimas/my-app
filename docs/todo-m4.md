@@ -13,7 +13,7 @@ How to use this file:
   layers `controller → Service → Repository interface → Pdo…Repository`; models are `final readonly` classes in `src/Model/`;
   controllers are built by factory closures in `public/index.php` and every route declares an `Access` level;
   errors are thrown `HttpException`s (`NotFound`, `BadRequest`, …); migrations are `database/migrations/NNN_verb_object.sql`
-  (next free number: **017**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
+  (next free number: **019**) with an explicit `ON DELETE` and a `COMMENT` per foreign key; controllers pass translation *keys*,
   never text, and every key goes into **both** `lang/pl.php` and `lang/en.php` (`TranslatorTest` checks they match);
   JavaScript only through `public/js/api.js`; PHPUnit tests use `tests/Unit/Fixture/InMemory…` fakes, no database, no comments in tests (skill `add-unit-test`).
 
@@ -420,13 +420,19 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** each filter changes the numbers; the page shows only the logged-in user's data; the caption that names `v_death_hotspots` is true.
 
 ### T21. JSON API for the radar  (D6; skill `add-route`; new routes are **[ASK]**)
-- [ ] `src/controllers/Api/DuelController::show` → `GET /api/duels/{id}` and `Api/HotspotController::index` → `GET /api/hotspots?map=&days=&issue=&side=`, both `Access::User`,
+- [x] Done 2026-12-14: D10's level rule has one home, the SQL function `map_level(z, lower_level_max_z)` (migration 018), called by `v_death_hotspots` (replaced, same columns, groups unchanged) and by `PdoDuelRepository::findRadar()`;
+  PHP never compares z. The duel payload reads `v_tracked_duels` (same rule as `findOwned`: the tracked player's duel of the user's ready demo) with the other deaths of the round (every player, from `duels`) in a second query gated by the same condition;
+  "you" stands at first contact with `contact_yaw` (the killer is stored at first contact too), at the death with `yaw: null` when there was no contact, and `death` is sent separately (T22 opens on its level).
+  `HotspotService::filterFor()` is the one filter reading for the page and the API. Shapes are in the README (API). curl: own duel 200 (duel 11: 1 other death = psql), foreign/missing/untracked duel 404, `abc` 404, guest 401 on both,
+  `?map[]=x` 400, unknown filter values fall back, hotspot counts equal the page and a hand-written `GROUP BY` (inferno 4/2/1, mirage `crosshair_off` 3; admin's de_nuke (2, −3) split into levels 0 and 1). PHPUnit 402 green; migration also run on an empty database.
+  Not checked: the payload in a browser (T22).
+- [x] `src/controllers/Api/DuelController::show` → `GET /api/duels/{id}` and `Api/HotspotController::index` → `GET /api/hotspots?map=&days=&issue=&side=`, both `Access::User`,
   factory closures in `public/index.php` like `DemoStatusController`, answers through `JsonResponse` (`{"data": …}`; errors `{"error": {"code", "status"}}`).
-- [ ] They reuse `DuelService` (T15) and `HotspotService`/`HotspotFilter` (T16), so the HTML page and the API run **one** query. Payloads carry fractions 0–1 from `RadarProjection` (T14), never raw world units,
+- [x] They reuse `DuelService` (T15) and `HotspotService`/`HotspotFilter` (T16), so the HTML page and the API run **one** query. Payloads carry fractions 0–1 from `RadarProjection` (T14), never raw world units,
   plus the data the canvas draws: duel → you (x, y, yaw), killer (x, y), other deaths in the round; hotspots → spots (x, y, deaths, main issue), map image path and name.
   D10: every point carries its `level`, and the map part carries the lower image path (NULL = one level).
-- [ ] Status rules: guest 401; someone else's or missing duel 404; `/api/duels/abc` 404 (router, digits only); a non-string query parameter 400; an unknown filter value falls back to the default as on the page.
-- [ ] Tests (fakes): payload shape, ownership, filter fallback; `ApiPath` already routes `/api/*` errors to JSON.
+- [x] Status rules: guest 401; someone else's or missing duel 404; `/api/duels/abc` 404 (router, digits only); a non-string query parameter 400; an unknown filter value falls back to the default as on the page.
+- [x] Tests (fakes): payload shape, ownership, filter fallback; `ApiPath` already routes `/api/*` errors to JSON.
 - **Done when (curl with a session cookie):** own duel 200 with `{"data": …}`; foreign 404; guest 401; `?map[]=x` 400; the numbers equal the HTML page's.
 
 ### T22. Radar canvas  (D6)

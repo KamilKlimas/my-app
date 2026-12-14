@@ -21,4 +21,15 @@ final class InMemoryMapRepository implements MapRepository
     {
         return $this->maps[$name] ?? null;
     }
+
+    public function findById(int $id): ?Map
+    {
+        foreach ($this->maps as $map) {
+            if ($map->id === $id) {
+                return $map;
+            }
+        }
+
+        return null;
+    }
 }

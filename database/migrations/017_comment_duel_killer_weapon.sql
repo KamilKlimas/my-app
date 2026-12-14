@@ -1,0 +1,2 @@
+COMMENT ON COLUMN duels.killer_weapon IS 'Display name of the weapon in the killer''s hand on the tick before the death (AK-47), from active_weapon_name, for gunfire kills; otherwise, or when that prop is empty, the player_death item name (hegrenade, inferno, knife), D11. Rows stored before migration 017 hold the item name (ak47).';
+COMMENT ON COLUMN duels.victim_weapon IS 'Display name of the weapon in the victim''s hand on the tick before the death (AK-47), from the tick prop active_weapon_name, because player_death names only the killer''s weapon (D11).';

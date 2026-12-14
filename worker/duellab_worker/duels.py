@@ -168,13 +168,19 @@ def _lost_duel(death: Row, ticks: TickIndex, fires: list[Row], hurts_by_victim: 
         death_position=_point(death, "user_"),
         killer_position=killer_position,
         victim_weapon=str(ticks.get(tick - 1, victim).get("active_weapon_name") or ""),
-        killer_weapon=str(death["weapon"]),
+        killer_weapon=_killer_weapon(death, ticks, tick, killer),
         contact=contact,
         speed_at_shot=_speed_at_shot(ticks, fires, victim, duel_start, tick),
         time_to_damage_ms=_time_to_damage(hurts_by_victim[killer], victim, contact_tick, tick),
         flashed=float(ticks.get(tick - 1, victim).get("flash_duration") or 0.0) > 0.0,
         hits=_hits(ticks, hurts_by_victim[victim], victim, tick),
     )
+
+
+def _killer_weapon(death: Row, ticks: TickIndex, death_tick: int, killer: int) -> str:
+    item = str(death["weapon"])
+    held = ticks.get(death_tick - 1, killer).get("active_weapon_name") if is_gunfire(item) else None
+    return str(held) if held else item
 
 
 def _skipped(death: Row, missing: MissingTickData) -> SkippedDuel:

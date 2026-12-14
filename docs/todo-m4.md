@@ -364,7 +364,11 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   Dropped from the mock: positions line (no callouts yet), verdict, game mode, "parsed in", "time left"; the training-set button is disabled until M5. Killer weapon stays the raw item name (`ak47`), see the new item below.
   curl: own 200, `abc`/foreign/failed/unknown 404, `?duel=abc` 400, foreign `?duel=` 404, counts and repeats equal psql; POST player: no token 403, bad id 400, player not in demo / foreign / failed 404, valid 303. PHPUnit 376 green.
   Not checked by the agent: 360/768/1440 px and keyboard; the player section has no styles yet.
-- [ ] Show the killer weapon as a display name (`ak47` → `AK-47`), in the worker (preferred, one source) or a PHP map; today the line reads "AK-47 vs ak47" (D11).
+- [x] Show the killer weapon as a display name (`ak47` → `AK-47`), in the worker (preferred, one source) or a PHP map; today the line reads "AK-47 vs ak47" (D11).
+  Done 2026-12-14 in the worker: for a gunfire kill `killer_weapon` is the killer's `active_weapon_name` on the tick before the death (already parsed: the window covers every player); a grenade, fire or knife kill or an empty prop keeps the item name.
+  No plausibility check against the item name: it would need the item-to-name table this change avoids, and the weapon held on the tick before a hitscan kill is the one that fired. No fallback for a missing killer row: the contact search reads it first, so such a duel is already skipped.
+  Migration 017 rewrites the `killer_weapon` comment (and drops the "compare only through a mapping" sentence from `victim_weapon`); the seed now has display names for both weapons. Existing rows in the dev DB are not migrated: seeded rows stay until `down -v` (the seed is `ON CONFLICT DO NOTHING`), parsed demos until they are parsed again. No PHP change.
+  Checks: worker pytest 193 passed, PHPUnit green, migration 017 applied. Not checked: a real demo re-parsed end to end.
 - [x] Replace the mock block in `DemoController::renderDemo` with `DuelService`. Missing, foreign or non-`ready` demo stays 404.
 - [x] Normal case: the account has a Steam ID that is among the demo's players, the duels simply appear, nobody picks anything.
   No Steam ID on the account → the banner from T5b. Steam ID set but not in this demo (a friend's demo, an old account) → a short explanation and the fallback form "Which player are you?"

@@ -331,7 +331,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
   `duel_diagnoses.duel_id` CASCADE, `duel_diagnoses.diagnosis_type_id` RESTRICT, `skipped_duels` CASCADE on all three, like `duels`. Each FK has its reason in a comment in the migration.
 - `demos` carries the status rules as CHECKs: progress 0-100, `failed` exactly when `error_code` is set, `ready` needs `map_id`, `processed_at` and progress 100, and `file_path` must match `demos/<32 hex>.dem`.
   The queue index is partial (`uploaded_at` WHERE `status = 'pending'`), so the worker's `ORDER BY` stays cheap while the table grows.
-- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`, `015_create_skipped_duels`, `016_create_view_v_tracked_players`.
+- Migrations so far: `001_create_users`, `002_create_maps`, `003_seed_maps`, `004_create_demos`, `005_relax_demos_worker_rules`, `006_create_demo_players`, `007_create_diagnosis_types`, `008_create_duels`, `009_create_duel_diagnoses`, `010_create_view_v_tracked_duels`, `011_create_view_v_death_hotspots`, `012_add_map_levels`, `013_set_radar_images`, `014_comment_duel_weapons`, `015_create_skipped_duels`, `016_create_view_v_tracked_players`, `017_comment_duel_killer_weapon`.
 
 This table is the source for the graded Mermaid ERD in `README.md`, written once the schema exists.
 
@@ -460,7 +460,9 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
 - **D11. Duel details from the parser (T9, agreed with the owner on 2026-12-10).**
   - First contact is searched in the last 2 s before the death (`CONTACT_WINDOW_SECONDS`); a killer seen for longer gets contact at the window start. The worker asks the parser only for the ticks of those windows plus the 0.75 s spawn lead (176 ticks per death).
   - Crosshair offset is measured feet to feet: the eye and head heights (about 64 units each) cancel out. Crouching (eyes about 46) is ignored; T23 checks whether that matters.
-  - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` keeps the item name (`ak47`). Migration 014 says so in the column comments.
+  - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` is the display name of the killer's weapon on the same tick, but only for a gunfire kill (`is_gunfire` on the event's item); a grenade, fire or knife kill, or an empty prop, keeps the event's item name (`hegrenade`).
+    The killer's weapon on the tick before a gunfire death is the one that fired (a hitscan shot, no switch on the same tick), so no item-to-name table is needed; the killer's row on that tick always exists, because the contact search already reads it (or the duel is skipped).
+    Migration 014 commented the columns, 017 the new `killer_weapon` rule; rows parsed before 017 keep `ak47` until the demo is parsed again.
   - Flashed = `flash_duration > 0` on the tick before the death (Parser facts, 1). It also counts a nearly faded flash; T23 decides whether to require more.
   - Missing tick data in a duel window skips **that duel only** (owner, 2026-12-10, T12a; until then it failed the whole demo as `parse_error`). The demo still becomes `ready`, and the duel goes to `skipped_duels`
     with a reason code and the first missing tick, so nothing disappears silently and a later expert panel can show it without cluttering the page. Any row the measurement needs counts (contact search, spawn, shots, hits, weapon and flash before the death):

@@ -62,11 +62,30 @@ def test_lookback_covers_the_contact_window_and_the_spawn_lead():
     assert lookback_ticks() == 176
 
 
+def killer_holds(name):
+    def overrides(tick, steam_id):
+        return {"active_weapon_name": name} if steam_id == KILLER else {}
+    return overrides
+
+
 def test_death_gives_round_side_positions_and_weapons():
-    duel = only_duel(tick_rows())
+    duel = only_duel(tick_rows(killer_holds("AK-47")))
 
     assert (duel.round_number, duel.victim_side, duel.death_position) == (4, "CT", Point(5.0, 6.0, 7.0))
-    assert (duel.victim_weapon, duel.killer_weapon) == ("M4A1-S", "ak47")
+    assert (duel.victim_weapon, duel.killer_weapon) == ("M4A1-S", "AK-47")
+
+
+def test_killer_weapon_of_a_gunfire_kill_is_the_display_name_held_before_the_death():
+    assert only_duel(tick_rows(killer_holds("Desert Eagle")), deaths=[death(weapon="deagle")]).killer_weapon == "Desert Eagle"
+
+
+@pytest.mark.parametrize("item", ["hegrenade", "inferno", "knife_karambit"])
+def test_killer_weapon_of_a_kill_without_gunfire_keeps_the_item_name(item):
+    assert only_duel(tick_rows(killer_holds("AK-47")), deaths=[death(weapon=item)]).killer_weapon == item
+
+
+def test_killer_weapon_without_a_held_weapon_keeps_the_item_name():
+    assert only_duel(tick_rows(killer_holds(None))).killer_weapon == "ak47"
 
 
 def test_first_contact_is_the_first_tick_the_victim_sees_the_killer():

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Model\Demo;
+use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
+use App\Model\Outcome;
 use App\Repository\DemoRepository;
 
 final class DemoService
@@ -15,9 +17,15 @@ final class DemoService
     }
 
     /** @return list<Demo> */
-    public function listFor(int $userId, ?string $mapName): array
+    public function listFor(int $userId, ?string $mapName, ?Outcome $outcome): array
     {
-        return $this->demos->findForUser($userId, $mapName);
+        return $this->demos->findForUser($userId, $mapName, $outcome);
+    }
+
+    /** @return array<int, DemoPlayer> demo id => the tracked player, for the score column */
+    public function trackedPlayersFor(int $userId): array
+    {
+        return $this->demos->trackedPlayersForUser($userId);
     }
 
     public function totalFor(int $userId): int

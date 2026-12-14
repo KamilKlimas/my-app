@@ -1,7 +1,7 @@
 <?php
 use App\Model\DemoStatus;
 
-// Expects $demo (App\Model\Demo); also cloned by public/js/demo-status.js from a <template> with a placeholder demo.
+// Expects $demo (App\Model\Demo), $trackedPlayer (?App\Model\DemoPlayer) and $lostDuels (?int); also cloned by public/js/demo-status.js from a <template> with a placeholder demo.
 ?>
     <?php $status = $demo->status; ?>
     <?php $statusName = $status->value; ?>
@@ -18,8 +18,8 @@ use App\Model\DemoStatus;
                 &mdash;
             <?php endif; ?>
         </td>
-        <td data-label="<?= $e($t('demos.column.score')) ?>">&mdash;</td>
-        <td class="table__lost" data-label="<?= $e($t('demos.column.lost')) ?>">&mdash;</td>
+        <td data-label="<?= $e($t('demos.column.score')) ?>"><?= $trackedPlayer !== null ? (int) $trackedPlayer->scoreOwn . ':' . (int) $trackedPlayer->scoreEnemy : '&mdash;' ?></td>
+        <td class="table__lost" data-label="<?= $e($t('demos.column.lost')) ?>"><?= $lostDuels !== null ? (int) $lostDuels : '&mdash;' ?></td>
         <td data-label="<?= $e($t('common.status')) ?>" data-cell="status">
             <?php if ($status === DemoStatus::Ready): ?>
                 <strong class="status status--ready"><?= $e($t('demos.status.ready')) ?></strong>

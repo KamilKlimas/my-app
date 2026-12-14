@@ -74,6 +74,16 @@ final class PdoDuelRepository implements DuelRepository
         );
     }
 
+    public function lostCountsForUser(int $userId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT demo_id, COUNT(*) FROM v_tracked_duels WHERE user_id = :user_id GROUP BY demo_id',
+        );
+        $statement->execute(['user_id' => $userId]);
+
+        return array_map(intval(...), $statement->fetchAll(\PDO::FETCH_KEY_PAIR));
+    }
+
     public function primaryCountsForUser(int $userId): array
     {
         $statement = $this->database->prepare(

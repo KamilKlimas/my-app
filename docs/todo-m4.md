@@ -394,7 +394,14 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   plus a count of skipped duels of all players. Read through the duel repository with the same ownership condition. Owner's wish (2026-12-10): hidden from a casual user, there for the curious one.
 
 ### T19. `/demos` stats and outcome filter
-- [ ] Stats cards from `DemoService` (T15); `?outcome=` becomes real through `demo_players.score_own/score_enemy` of the tracked player; demos without a tracked player or score are neither win nor loss (as today).
+- [x] Done 2026-12-14: decided with the owner: the cards are `DuelService::statsFor()` over all `ready` demos, independent of the filters (no data → zeros and `demos.stats.top_issue_empty`);
+  issue names are `issue.<DiagnosisCode>` for all six codes in both lang files (`issue.blind_angle`, `issue.weapon_matchup` deleted; the `/hotspots` mock keys stay for T20); `?outcome=` is `App\Model\Outcome`,
+  an `EXISTS` over `v_tracked_players` + `demo_players` inside `findForUser()` (a draw or no tracked player is neither); the score column comes from `DemoRepository::trackedPlayersForUser()` (same join as `trackedPlayerFor()`, one query),
+  the lost-duels column from `DuelRepository::lostCountsForUser()` (one `GROUP BY demo_id` over `v_tracked_duels`); both show — without a tracked player (also the NotInDemo dust2 demos). Card notes reworded ("all time" instead of "last 30 days").
+  Also fixed: `/demos` died with a fatal error at the JS `<template>` row (placeholder `Demo` built with 10 of 13 arguments).
+  Checks: cards 5/17/12 (71%), top issue crosshair_off 24% (4 of 17), rows 13:16/10 and 13:9/7 equal psql for nightowl; `?outcome=win` → demo 2, `loss` → demo 1, `x` → all 6, `outcome[]=x` 400, `map=de_mirage&outcome=win` empty. PHPUnit 387 green.
+  Not checked: 360/768/1440 px, keyboard, an account with no ready demos in the browser (covered by `DuelStats` tests).
+- [x] Stats cards from `DemoService` (T15); `?outcome=` becomes real through `demo_players.score_own/score_enemy` of the tracked player; demos without a tracked player or score are neither win nor loss (as today).
   The lost-duels column in the table comes from a count query, not a per-row query.
 - **Done when:** the cards equal the SQL; the filter still falls back to `all` on bad values.
 

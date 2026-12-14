@@ -66,6 +66,19 @@ final class InMemoryDuelRepository implements DuelRepository
         return array_values(array_map(static fn (array $entry): SkippedDuel => $entry['duel'], $own));
     }
 
+    public function lostCountsForUser(int $userId): array
+    {
+        $counts = [];
+
+        foreach ($this->duels as $entry) {
+            if ($entry['userId'] === $userId) {
+                $counts[$entry['duel']->demoId] = ($counts[$entry['duel']->demoId] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
+    }
+
     public function primaryCountsForUser(int $userId): array
     {
         return $this->primaryCounts[$userId] ?? [];

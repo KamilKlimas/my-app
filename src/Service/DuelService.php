@@ -88,6 +88,12 @@ final class DuelService
         return $this->demos->setTrackedPlayer($userId, $demoId, $steamId);
     }
 
+    /** @return array<int, int> demo id => lost duels of the tracked player; a demo without any is absent */
+    public function lostCountsFor(int $userId): array
+    {
+        return $this->duels->lostCountsForUser($userId);
+    }
+
     public function statsFor(int $userId): DuelStats
     {
         $lost = 0;

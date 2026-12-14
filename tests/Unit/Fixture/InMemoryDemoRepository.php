@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Fixture;
 use App\Model\Demo;
 use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
+use App\Model\Outcome;
 use App\Model\SteamId;
 use App\Model\Tracking;
 use App\Repository\DemoRepository;
@@ -32,11 +33,12 @@ final class InMemoryDemoRepository implements DemoRepository
         $this->demos[] = $demo;
     }
 
-    public function findForUser(int $userId, ?string $mapName): array
+    public function findForUser(int $userId, ?string $mapName, ?Outcome $outcome): array
     {
         $own = array_values(array_filter(
             $this->demos,
-            static fn (Demo $demo): bool => $demo->userId === $userId && ($mapName === null || $demo->mapName === $mapName),
+            fn (Demo $demo): bool => $demo->userId === $userId && ($mapName === null || $demo->mapName === $mapName)
+                && ($outcome === null || $this->outcomeOf($userId, $demo->id) === $outcome),
         ));
 
         usort($own, static fn (Demo $a, Demo $b): int => [$b->uploadedAt, $b->id] <=> [$a->uploadedAt, $a->id]);
@@ -57,13 +59,13 @@ final class InMemoryDemoRepository implements DemoRepository
 
     public function countForUser(int $userId): int
     {
-        return count($this->findForUser($userId, null));
+        return count($this->findForUser($userId, null, null));
     }
 
     public function countActiveForUser(int $userId): int
     {
         return count(array_filter(
-            $this->findForUser($userId, null),
+            $this->findForUser($userId, null, null),
             static fn (Demo $demo): bool => $demo->status === DemoStatus::Pending || $demo->status === DemoStatus::Processing,
         ));
     }
@@ -98,7 +100,7 @@ final class InMemoryDemoRepository implements DemoRepository
     {
         $names = [];
 
-        foreach ($this->findForUser($userId, null) as $demo) {
+        foreach ($this->findForUser($userId, null, null) as $demo) {
             if ($demo->mapName !== null) {
                 $names[$demo->mapName] = $demo->mapName;
             }
@@ -128,7 +130,7 @@ final class InMemoryDemoRepository implements DemoRepository
     public function countReadyForUser(int $userId): int
     {
         return count(array_filter(
-            $this->findForUser($userId, null),
+            $this->findForUser($userId, null, null),
             static fn (Demo $demo): bool => $demo->status === DemoStatus::Ready,
         ));
     }
@@ -151,6 +153,32 @@ final class InMemoryDemoRepository implements DemoRepository
         }
 
         return null;
+    }
+
+    public function trackedPlayersForUser(int $userId): array
+    {
+        $players = [];
+
+        foreach ($this->demos as $demo) {
+            $player = $demo->status === DemoStatus::Ready ? $this->trackedPlayerFor($userId, $demo->id) : null;
+
+            if ($player !== null) {
+                $players[$demo->id] = $player;
+            }
+        }
+
+        return $players;
+    }
+
+    private function outcomeOf(int $userId, int $demoId): ?Outcome
+    {
+        $player = $this->trackedPlayersForUser($userId)[$demoId] ?? null;
+
+        return match (true) {
+            $player === null || $player->scoreOwn === $player->scoreEnemy => null,
+            $player->scoreOwn > $player->scoreEnemy => Outcome::Win,
+            default => Outcome::Loss,
+        };
     }
 
     public function trackingFor(int $userId, int $demoId): ?Tracking

@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Model\Demo;
 use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
+use App\Model\Outcome;
 use App\Model\Side;
 use App\Model\SteamId;
 use App\Model\Tracking;
@@ -18,11 +19,14 @@ final class PdoDemoRepository implements DemoRepository
         . ' d.duration_seconds'
         . ' FROM demos d LEFT JOIN maps m ON m.id = d.map_id';
 
+    private const string TRACKED_PLAYER = 'SELECT p.demo_id, p.steam_id, p.name, p.team_number, p.score_own, p.score_enemy'
+        . ' FROM v_tracked_players t JOIN demo_players p ON p.demo_id = t.demo_id AND p.steam_id = t.steam_id';
+
     public function __construct(private readonly \PDO $database)
     {
     }
 
-    public function findForUser(int $userId, ?string $mapName): array
+    public function findForUser(int $userId, ?string $mapName, ?Outcome $outcome): array
     {
         $sql = self::SELECT . ' WHERE d.user_id = :user_id';
         $parameters = ['user_id' => $userId];
@@ -30,6 +34,10 @@ final class PdoDemoRepository implements DemoRepository
         if ($mapName !== null) {
             $sql .= ' AND m.name = :map_name';
             $parameters['map_name'] = $mapName;
+        }
+
+        if ($outcome !== null) {
+            $sql .= ' AND EXISTS (' . self::TRACKED_PLAYER . ' WHERE t.demo_id = d.id AND ' . $this->outcomeCondition($outcome) . ')';
         }
 
         $statement = $this->database->prepare($sql . ' ORDER BY d.uploaded_at DESC, d.id DESC');
@@ -108,15 +116,25 @@ final class PdoDemoRepository implements DemoRepository
 
     public function trackedPlayerFor(int $userId, int $demoId): ?DemoPlayer
     {
-        $statement = $this->database->prepare(
-            'SELECT p.demo_id, p.steam_id, p.name, p.team_number, p.score_own, p.score_enemy'
-            . ' FROM v_tracked_players t JOIN demo_players p ON p.demo_id = t.demo_id AND p.steam_id = t.steam_id'
-            . ' WHERE t.demo_id = :demo_id AND t.user_id = :user_id',
-        );
+        $statement = $this->database->prepare(self::TRACKED_PLAYER . ' WHERE t.demo_id = :demo_id AND t.user_id = :user_id');
         $statement->execute(['demo_id' => $demoId, 'user_id' => $userId]);
         $row = $statement->fetch();
 
         return $row === false ? null : $this->mapPlayer($row);
+    }
+
+    public function trackedPlayersForUser(int $userId): array
+    {
+        $statement = $this->database->prepare(self::TRACKED_PLAYER . ' WHERE t.user_id = :user_id');
+        $statement->execute(['user_id' => $userId]);
+        $players = [];
+
+        foreach ($statement->fetchAll() as $row) {
+            $player = $this->mapPlayer($row);
+            $players[$player->demoId] = $player;
+        }
+
+        return $players;
     }
 
     public function trackingFor(int $userId, int $demoId): ?Tracking
@@ -150,6 +168,15 @@ final class PdoDemoRepository implements DemoRepository
         ]);
 
         return $statement->rowCount() === 1;
+    }
+
+    // A draw is neither a win nor a loss.
+    private function outcomeCondition(Outcome $outcome): string
+    {
+        return match ($outcome) {
+            Outcome::Win => 'p.score_own > p.score_enemy',
+            Outcome::Loss => 'p.score_own < p.score_enemy',
+        };
     }
 
     /** @param array<string, mixed> $row */

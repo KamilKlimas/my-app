@@ -12,7 +12,7 @@ Po etapie M3 (upload i worker) oraz M2 (konta) działają rejestracja, logowanie
 `HttpOnly`, `SameSite=Lax`), role USER i ADMIN, CSRF na każdym POST i tłumaczenia PL/EN. Każda trasa ma poziom dostępu
 (akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z demami, hotspotami,
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
-Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki, kolumny „wynik” i „przegrane pojedynki”, filtr `?outcome=` i lista pojedynków na stronie dema to nadal dane przykładowe do M4 (zależą od tabeli `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
+Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki (ze wszystkich gotowych dem, niezależnie od filtrów), kolumny „wynik” i „przegrane pojedynki” oraz filtr `?outcome=` liczą się z danych śledzonego gracza (`demo_players`, `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
 Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny kontener `worker` (Python, `demoparser2`) co 3 s bierze z bazy najstarsze demo `pending`
 (w transakcji z `FOR UPDATE SKIP LOCKED`, więc dwa workery nigdy nie wezmą tego samego), czyta nagłówek pliku (mapę), potem całe demo: graczy, przegrane pojedynki wszystkich graczy i ich diagnozy, i zapisuje to w jednej transakcji razem ze statusem `ready`.
@@ -47,7 +47,7 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `/account`         | `AccountController::show`      | ustawienia konta: zapisane Steam ID; `?saved=1` pokazuje komunikat po zapisie |
 | `POST /account/steam` | `AccountController::changeSteamId` | zapis Steam ID (SteamID64 albo link `/profiles/<id>`, puste pole usuwa): sukces → 303 na `/account?saved=1`, zły numer → 422 z komunikatem przy polu |
 | `POST /locale`     | `LocaleController::change`     | przełącznik PL/EN: język do sesji (zalogowanemu też do konta), 303 z powrotem na stronę; inny język niż `pl`/`en` → 400 |
-| `/demos`           | `DemoController::index`        | moje dema z bazy (tylko własne), tabela z filtrem `?map=`; statystyki i `?outcome=` na razie przykładowe |
+| `/demos`           | `DemoController::index`        | moje dema z bazy (tylko własne), statystyki, tabela z filtrami `?map=` i `?outcome=` |
 | `POST /demos`      | `DemoController::upload`       | upload formularzem (bez JS): sukces → 303 na `/demos?uploaded=1`, błąd walidacji → 422 z komunikatem, ciało większe niż `post_max_size` → 413 |
 | `/demos/{id}`      | `DemoController::show`         | przegrane pojedynki śledzonego gracza z diagnozą i progiem, rundy, wynik, czas meczu, „powtarza się N×”; `?duel=<id>` wybiera pojedynek (nie cyfry → 400, cudzy → 404); cudze, nieistniejące lub niegotowe id → 404 |
 | `POST /demos/{id}/player` | `DemoController::choosePlayer` | „Którym graczem jesteś?” dla jednego dema (gdy Steam ID z konta nie pasuje albo go brak): sukces → 303 na `/demos/{id}`, zły Steam ID → 400, gracz spoza dema albo cudze demo → 404 |
@@ -72,8 +72,8 @@ Parametr query podany jako tablica (np. `/demos?map[]=x`) kończy się stroną 4
 łapie w jednym miejscu i renderuje przez `DefaultController::error`; pod `/api/*` odpowiada JSON-em przez `JsonResponse`.
 
 Filtr na `/demos` to zwykły formularz GET: `map` przyjmuje `all` albo mapę z dem zalogowanego użytkownika, `outcome` przyjmuje
-`all`, `win` lub `loss` (do M4 bez efektu: tabela `demos` nie ma jeszcze wyniku meczu). Każda inna wartość wraca do `all`. Dema bez wyniku
-nie są ani wygraną, ani przegraną.
+`all`, `win` lub `loss` (wynik drużyny śledzonego gracza). Każda inna wartość wraca do `all`. Remis i dema bez śledzonego gracza
+nie są ani wygraną, ani przegraną, więc widać je tylko przy `all`.
 
 ## Tech stack
 

@@ -205,6 +205,23 @@ final class DuelServiceTest extends TestCase
         $this->assertSame(DiagnosisCode::MovingShot, $this->service->statsFor(10)->topIssue()['code'] ?? null);
     }
 
+    public function testLostCountsAreGroupedPerDemoOfThatUser(): void
+    {
+        $this->duels->add(10, $this->duel(1, true, 1));
+        $this->duels->add(10, $this->duel(2, false, 1));
+        $this->duels->add(10, $this->duel(3, true, 2));
+        $this->duels->add(20, $this->duel(4, true, 4));
+
+        $this->assertSame([1 => 2, 2 => 1], $this->service->lostCountsFor(10));
+    }
+
+    public function testLostCountsForUserWithoutDuelsAreEmpty(): void
+    {
+        $this->duels->add(20, $this->duel(4, true, 4));
+
+        $this->assertSame([], $this->service->lostCountsFor(10));
+    }
+
     private function demo(int $id, int $userId, DemoStatus $status): Demo
     {
         $time = new \DateTimeImmutable('2026-12-01 20:00');

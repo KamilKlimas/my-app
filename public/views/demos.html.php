@@ -21,23 +21,28 @@ require __DIR__ . '/partials/header.html.php';
             <dl class="stats__list">
                 <div class="stat">
                     <dt class="stat__label"><?= $e($t('demos.stats.analysed')) ?></dt>
-                    <dd class="stat__value"><?= (int) $stats['demosAnalysed'] ?></dd>
+                    <dd class="stat__value"><?= (int) $stats->demosAnalysed ?></dd>
                     <dd class="stat__note"><?= $e($t('demos.stats.analysed_note')) ?></dd>
                 </div>
                 <div class="stat stat--danger">
                     <dt class="stat__label"><?= $e($t('demos.stats.lost')) ?></dt>
-                    <dd class="stat__value"><?= (int) $stats['lostDuels'] ?></dd>
-                    <dd class="stat__note"><?= $e($t('demos.stats.lost_note', ['average' => $stats['duelsPerMatch']])) ?></dd>
+                    <dd class="stat__value"><?= (int) $stats->lostDuels ?></dd>
+                    <dd class="stat__note"><?= $e($t('demos.stats.lost_note', ['average' => $stats->duelsPerMatch()])) ?></dd>
                 </div>
                 <div class="stat stat--accent">
                     <dt class="stat__label"><?= $e($t('demos.stats.trainable')) ?></dt>
-                    <dd class="stat__value"><?= (int) $stats['trainableDuels'] ?></dd>
-                    <dd class="stat__note"><?= $e($t('demos.stats.trainable_note', ['percent' => (int) $stats['convertedPercent']])) ?></dd>
+                    <dd class="stat__value"><?= (int) $stats->trainableDuels ?></dd>
+                    <dd class="stat__note"><?= $e($t('demos.stats.trainable_note', ['percent' => $stats->trainablePercent()])) ?></dd>
                 </div>
                 <div class="stat stat--issue">
                     <dt class="stat__label"><?= $e($t('demos.stats.top_issue')) ?></dt>
-                    <dd class="stat__value stat__value--text"><?= $e($t('issue.' . $stats['topIssue']['code'])) ?></dd>
-                    <dd class="stat__note"><strong class="stat__share"><?= (int) $stats['topIssue']['share'] ?>%</strong> <?= $e($t('demos.stats.top_issue_note')) ?></dd>
+                    <?php $topIssue = $stats->topIssue(); ?>
+                    <?php if ($topIssue !== null): ?>
+                        <dd class="stat__value stat__value--text"><?= $e($t('issue.' . $topIssue['code']->value)) ?></dd>
+                        <dd class="stat__note"><strong class="stat__share"><?= (int) $topIssue['share'] ?>%</strong> <?= $e($t('demos.stats.top_issue_note')) ?></dd>
+                    <?php else: ?>
+                        <dd class="stat__value stat__value--text"><?= $e($t('demos.stats.top_issue_empty')) ?></dd>
+                    <?php endif; ?>
                 </div>
             </dl>
 
@@ -106,12 +111,16 @@ require __DIR__ . '/partials/header.html.php';
                         </tr>
                     <?php endif; ?>
                     <?php foreach ($demos as $demo): ?>
+                        <?php $trackedPlayer = $trackedPlayers[$demo->id] ?? null; ?>
+                        <?php $lostDuels = $trackedPlayer === null ? null : ($lostCounts[$demo->id] ?? 0); ?>
                         <?php require __DIR__ . '/partials/demo-row.html.php'; ?>
                     <?php endforeach; ?>
                 </tbody>
             </table>
             <template data-demo-row-template>
-                <?php $demo = new Demo(0, 0, null, '', DemoStatus::Pending, 0, null, null, new \DateTimeImmutable(), null); ?>
+                <?php $demo = new Demo(0, 0, null, '', DemoStatus::Pending, 0, null, null, new \DateTimeImmutable(), null, null, null, null); ?>
+                <?php $trackedPlayer = null; ?>
+                <?php $lostDuels = null; ?>
                 <?php require __DIR__ . '/partials/demo-row.html.php'; ?>
             </template>
             <p class="recent__footer"><?= $e($t('demos.showing', ['shown' => count($demos), 'total' => (int) $totalDemos])) ?></p>

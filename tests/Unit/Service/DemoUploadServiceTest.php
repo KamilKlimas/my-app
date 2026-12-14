@@ -30,7 +30,7 @@ final class DemoUploadServiceTest extends TestCase
     {
         $this->assertNull($this->service->upload(10, $this->file('valid.dem'))->errorCode);
 
-        $demos = $this->repository->findForUser(10, null);
+        $demos = $this->repository->findForUser(10, null, null);
         $this->assertCount(1, $demos);
         $this->assertSame($this->storage->stored[0], $demos[0]->filePath);
         $this->assertSame(DemoStatus::Pending, $demos[0]->status);
@@ -40,7 +40,7 @@ final class DemoUploadServiceTest extends TestCase
     {
         $result = $this->service->upload(10, $this->file('valid.dem'));
 
-        $this->assertSame($this->repository->findForUser(10, null)[0]->id, $result->demoId);
+        $this->assertSame($this->repository->findForUser(10, null, null)[0]->id, $result->demoId);
         $this->assertNull($result->errorCode);
     }
 
@@ -95,7 +95,7 @@ final class DemoUploadServiceTest extends TestCase
     public function testBinaryFileWithWrongHeaderIsRejected(): void
     {
         $this->assertRejectedWith('invalid_header', $this->service->upload(10, $this->file('wrong-header.dem')));
-        $this->assertSame([], $this->repository->findForUser(10, null));
+        $this->assertSame([], $this->repository->findForUser(10, null, null));
     }
 
     public function testEmptyFileIsRejected(): void

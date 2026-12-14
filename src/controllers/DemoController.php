@@ -14,6 +14,7 @@ use App\Model\Demo;
 use App\Model\DemoStatus;
 use App\Model\Duel;
 use App\Model\InvalidSteamId;
+use App\Model\Outcome;
 use App\Model\SkippedDuel;
 use App\Model\SteamId;
 use App\Model\Tracking;
@@ -26,16 +27,6 @@ use App\View\View;
 
 final class DemoController extends AppController
 {
-    private const STATS = ['demosAnalysed' => 18, 'lostDuels' => 214, 'trainableDuels' => 137];
-
-    // Ordered by share; the first one is the "Top issue" on /demos. Tone picks the colour in CSS.
-    private const ISSUES = [
-        ['code' => 'moving', 'share' => 31, 'tone' => 'danger'],
-        ['code' => 'crosshair', 'share' => 24, 'tone' => 'accent'],
-        ['code' => 'blind_angle', 'share' => 18, 'tone' => 'info'],
-        ['code' => 'weapon_matchup', 'share' => 15, 'tone' => 'success'],
-    ];
-
     private const OUTCOMES = ['all', 'win', 'loss'];
 
     public function __construct(
@@ -122,17 +113,17 @@ final class DemoController extends AppController
         $user = $this->user();
         $mapNames = $this->demoService->mapNamesFor($user->id);
         $filters = $this->selectedFilters($mapNames);
-        $demos = $this->demoService->listFor($user->id, $filters['map'] === 'all' ? null : $filters['map']);
+        $demos = $this->demoService->listFor(
+            $user->id,
+            $filters['map'] === 'all' ? null : $filters['map'],
+            Outcome::tryFrom($filters['outcome']),
+        );
 
         $this->view->render('demos', [
             'pageTitle' => 'demos.title',
             'activeNav' => 'demos',
             'user' => $user,
-            'stats' => self::STATS + [
-                'duelsPerMatch' => round(self::STATS['lostDuels'] / self::STATS['demosAnalysed'], 1),
-                'convertedPercent' => (int) round(self::STATS['trainableDuels'] / self::STATS['lostDuels'] * 100),
-                'topIssue' => self::ISSUES[0],
-            ],
+            'stats' => $this->duelService->statsFor($user->id),
             'noticeKey' => $noticeKey,
             'uploadErrorCode' => $uploadErrorCode,
             'uploadErrorCodes' => DemoUploadService::ERROR_CODES,
@@ -145,6 +136,8 @@ final class DemoController extends AppController
             'mapNames' => $mapNames,
             'outcomeOptions' => self::OUTCOMES,
             'demos' => $demos,
+            'trackedPlayers' => $this->demoService->trackedPlayersFor($user->id),
+            'lostCounts' => $this->duelService->lostCountsFor($user->id),
             'totalDemos' => $this->demoService->totalFor($user->id),
         ]);
     }

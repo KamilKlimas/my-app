@@ -27,7 +27,7 @@ final class HotspotServiceTest extends TestCase
     protected function setUp(): void
     {
         $maps = new InMemoryMapRepository();
-        $maps->add(new Map(self::MIRAGE, 'de_mirage', -3230.0, 1713.0, 5.0, null, null, null));
+        $maps->add(new Map(self::MIRAGE, 'de_mirage', -3230.0, 1713.0, 5.0, null, null));
         $this->hotspots = new InMemoryHotspotRepository();
         $this->service = new HotspotService($this->hotspots, $maps);
     }

@@ -48,7 +48,7 @@ final class DuelServiceTest extends TestCase
         $this->demos->add($this->demo(4, 20, DemoStatus::Ready));
         $this->patterns = new InMemoryPatternRepository();
         $maps = new InMemoryMapRepository();
-        $maps->add(new Map(self::MIRAGE, 'de_mirage', -3230.0, 1713.0, 5.0, 'images/radars/de_mirage.webp', null, null));
+        $maps->add(new Map(self::MIRAGE, 'de_mirage', -3230.0, 1713.0, 5.0, 'images/radars/de_mirage.webp', null));
         $this->service = new DuelService($this->duels, $this->demos, $this->patterns, $maps);
     }
 
@@ -184,6 +184,8 @@ final class DuelServiceTest extends TestCase
 
     public function testStatsCountReadyDemosAndSumAllPrimaryCodes(): void
     {
+        $this->demos->setTracking(1, Tracking::Tracked);
+        $this->demos->setTracking(2, Tracking::NotInDemo);
         $this->duels->setPrimaryCounts(10, [
             ['code' => 'not_visible', 'lost' => 5, 'trainable' => 0],
             ['code' => 'moving_shot', 'lost' => 3, 'trainable' => 3],
@@ -192,7 +194,7 @@ final class DuelServiceTest extends TestCase
 
         $stats = $this->service->statsFor(10);
 
-        $this->assertSame([2, 10, 5], [$stats->demosAnalysed, $stats->lostDuels, $stats->trainableDuels]);
+        $this->assertSame([2, 1, 10, 5], [$stats->demosAnalysed, $stats->trackedDemos, $stats->lostDuels, $stats->trainableDuels]);
         $this->assertSame(['not_visible' => 5, 'moving_shot' => 3], $stats->primaryCounts);
     }
 
@@ -200,7 +202,7 @@ final class DuelServiceTest extends TestCase
     {
         $stats = $this->service->statsFor(99);
 
-        $this->assertSame([0, 0, 0, []], [$stats->demosAnalysed, $stats->lostDuels, $stats->trainableDuels, $stats->primaryCounts]);
+        $this->assertSame([0, 0, 0, 0, []], [$stats->demosAnalysed, $stats->trackedDemos, $stats->lostDuels, $stats->trainableDuels, $stats->primaryCounts]);
         $this->assertNull($stats->topIssue());
     }
 
@@ -233,7 +235,7 @@ final class DuelServiceTest extends TestCase
 
     public function testRadarProjectsYouAtFirstContactWithItsYaw(): void
     {
-        $this->duels->addRadar(10, $this->radar(new RadarPoint(-670.0, 433.0, 0), 45.0));
+        $this->duels->addRadar(10, 7, $this->radar(new RadarPoint(-670.0, 433.0, 0), 45.0));
 
         $radar = $this->service->radarFor(10, 7);
 
@@ -244,7 +246,7 @@ final class DuelServiceTest extends TestCase
 
     public function testRadarWithoutContactPutsYouAtTheDeathWithoutYaw(): void
     {
-        $this->duels->addRadar(10, $this->radar(null, null));
+        $this->duels->addRadar(10, 7, $this->radar(null, null));
 
         $radar = $this->service->radarFor(10, 7);
 
@@ -254,7 +256,7 @@ final class DuelServiceTest extends TestCase
 
     public function testRadarProjectsKillerAndOtherDeathsWithTheirSidesAndLevels(): void
     {
-        $this->duels->addRadar(10, $this->radar(null, null));
+        $this->duels->addRadar(10, 7, $this->radar(null, null));
 
         $radar = $this->service->radarFor(10, 7);
 
@@ -268,14 +270,14 @@ final class DuelServiceTest extends TestCase
 
     public function testRadarOfAnotherUsersDuelIsNull(): void
     {
-        $this->duels->addRadar(20, $this->radar(null, null));
+        $this->duels->addRadar(20, 7, $this->radar(null, null));
 
         $this->assertNull($this->service->radarFor(10, 7));
     }
 
     public function testRadarOfDuelOnUnknownMapIsNull(): void
     {
-        $this->duels->addRadar(10, $this->radar(null, null, mapId: 99));
+        $this->duels->addRadar(10, 7, $this->radar(null, null, mapId: 99));
 
         $this->assertNull($this->service->radarFor(10, 7));
     }
@@ -283,7 +285,6 @@ final class DuelServiceTest extends TestCase
     private function radar(?RadarPoint $contact, ?float $yaw, int $mapId = self::MIRAGE): DuelRadar
     {
         return new DuelRadar(
-            7,
             $mapId,
             $contact !== null,
             $contact,

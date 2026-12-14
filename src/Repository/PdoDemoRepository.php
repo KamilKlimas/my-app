@@ -102,6 +102,14 @@ final class PdoDemoRepository implements DemoRepository
         return (int) $statement->fetchColumn();
     }
 
+    public function countTrackedForUser(int $userId): int
+    {
+        $statement = $this->database->prepare('SELECT COUNT(*) FROM v_tracked_players WHERE user_id = :user_id AND in_demo');
+        $statement->execute(['user_id' => $userId]);
+
+        return (int) $statement->fetchColumn();
+    }
+
     public function playersFor(int $userId, int $demoId): array
     {
         $statement = $this->database->prepare(

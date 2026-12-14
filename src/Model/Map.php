@@ -13,7 +13,6 @@ final readonly class Map
         public float $posY,
         public float $scale,
         public ?string $radarImagePath,
-        public ?float $lowerLevelMaxZ,
         public ?string $lowerRadarImagePath,
     ) {
     }

@@ -78,11 +78,6 @@ final class DuelService
         return $duelId === null ? ($duels[0] ?? null) : null;
     }
 
-    public function findDuel(int $userId, int $duelId): ?Duel
-    {
-        return $this->duels->findOwned($userId, $duelId);
-    }
-
     /**
      * The duel as radar fractions (RadarProjection); "you" stands at first contact with its yaw, or at the death without contact.
      *
@@ -151,7 +146,13 @@ final class DuelService
             }
         }
 
-        return new DuelStats($this->demos->countReadyForUser($userId), $lost, $trainable, $primaryCounts);
+        return new DuelStats(
+            $this->demos->countReadyForUser($userId),
+            $this->demos->countTrackedForUser($userId),
+            $lost,
+            $trainable,
+            $primaryCounts,
+        );
     }
 
     /** @return array{x: float, y: float, level: int} */

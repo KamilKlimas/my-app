@@ -6,9 +6,13 @@ namespace App\Model;
 
 final readonly class DuelStats
 {
-    /** @param array<string, int> $primaryCounts lost duels per primary diagnosis code */
+    /**
+     * @param int $trackedDemos ready demos with the tracked player in them; only they can have lost duels
+     * @param array<string, int> $primaryCounts lost duels per primary diagnosis code
+     */
     public function __construct(
         public int $demosAnalysed,
+        public int $trackedDemos,
         public int $lostDuels,
         public int $trainableDuels,
         public array $primaryCounts,
@@ -17,7 +21,7 @@ final readonly class DuelStats
 
     public function duelsPerMatch(): float
     {
-        return $this->demosAnalysed === 0 ? 0.0 : round($this->lostDuels / $this->demosAnalysed, 1);
+        return $this->trackedDemos === 0 ? 0.0 : round($this->lostDuels / $this->trackedDemos, 1);
     }
 
     public function trainablePercent(): int

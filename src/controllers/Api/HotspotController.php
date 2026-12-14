@@ -8,6 +8,7 @@ use App\Controller\AppController;
 use App\Http\CurrentUser;
 use App\Http\JsonResponse;
 use App\Http\Query;
+use App\Http\RadarMap;
 use App\Service\DemoService;
 use App\Service\HotspotService;
 

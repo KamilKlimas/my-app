@@ -46,18 +46,10 @@ final class PdoDuelRepository implements DuelRepository
         return $this->mapRows($statement->fetchAll());
     }
 
-    public function findOwned(int $userId, int $duelId): ?Duel
-    {
-        $statement = $this->database->prepare(self::SELECT . ' WHERE t.user_id = :user_id AND t.id = :id' . self::ORDER);
-        $statement->execute(['user_id' => $userId, 'id' => $duelId]);
-
-        return $this->mapRows($statement->fetchAll())[0] ?? null;
-    }
-
     public function findRadar(int $userId, int $duelId): ?DuelRadar
     {
         $statement = $this->database->prepare(
-            'SELECT t.id, t.map_id, t.trainable, t.contact_x, t.contact_y, t.contact_yaw,'
+            'SELECT t.map_id, t.trainable, t.contact_x, t.contact_y, t.contact_yaw,'
             . ' map_level(t.contact_z, m.lower_level_max_z) AS contact_level,'
             . ' t.killer_x, t.killer_y, map_level(t.killer_z, m.lower_level_max_z) AS killer_level,'
             . ' t.death_x, t.death_y, map_level(t.death_z, m.lower_level_max_z) AS death_level'
@@ -72,7 +64,6 @@ final class PdoDuelRepository implements DuelRepository
         }
 
         return new DuelRadar(
-            (int) $row['id'],
             (int) $row['map_id'],
             (bool) $row['trainable'],
             $row['contact_x'] === null ? null : $this->radarPoint($row, 'contact'),

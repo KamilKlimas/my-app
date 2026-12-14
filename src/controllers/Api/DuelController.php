@@ -8,6 +8,7 @@ use App\Controller\AppController;
 use App\Http\CurrentUser;
 use App\Http\JsonResponse;
 use App\Http\NotFound;
+use App\Http\RadarMap;
 use App\Service\DuelService;
 
 final class DuelController extends AppController

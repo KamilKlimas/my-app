@@ -30,6 +30,9 @@ interface DemoRepository
 
     public function countReadyForUser(int $userId): int;
 
+    /** Ready demos whose tracked player is in the demo. */
+    public function countTrackedForUser(int $userId): int;
+
     /** @return list<DemoPlayer> empty when the demo is missing or not the user's */
     public function playersFor(int $userId, int $demoId): array;
 

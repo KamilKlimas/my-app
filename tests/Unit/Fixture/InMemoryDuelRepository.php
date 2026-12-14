@@ -14,7 +14,7 @@ final class InMemoryDuelRepository implements DuelRepository
     /** @var list<array{userId: int, duel: Duel}> */
     private array $duels = [];
 
-    /** @var list<array{userId: int, radar: DuelRadar}> */
+    /** @var list<array{userId: int, duelId: int, radar: DuelRadar}> */
     private array $radars = [];
 
     /** @var array<int, list<array{code: ?string, lost: int, trainable: int}>> */
@@ -28,9 +28,9 @@ final class InMemoryDuelRepository implements DuelRepository
         $this->duels[] = ['userId' => $userId, 'duel' => $duel];
     }
 
-    public function addRadar(int $userId, DuelRadar $radar): void
+    public function addRadar(int $userId, int $duelId, DuelRadar $radar): void
     {
-        $this->radars[] = ['userId' => $userId, 'radar' => $radar];
+        $this->radars[] = ['userId' => $userId, 'duelId' => $duelId, 'radar' => $radar];
     }
 
     public function addSkipped(int $userId, int $demoId, SkippedDuel $duel): void
@@ -54,21 +54,10 @@ final class InMemoryDuelRepository implements DuelRepository
         return array_values(array_map(static fn (array $entry): Duel => $entry['duel'], $own));
     }
 
-    public function findOwned(int $userId, int $duelId): ?Duel
-    {
-        foreach ($this->duels as $entry) {
-            if ($entry['userId'] === $userId && $entry['duel']->id === $duelId) {
-                return $entry['duel'];
-            }
-        }
-
-        return null;
-    }
-
     public function findRadar(int $userId, int $duelId): ?DuelRadar
     {
         foreach ($this->radars as $entry) {
-            if ($entry['userId'] === $userId && $entry['radar']->duelId === $duelId) {
+            if ($entry['userId'] === $userId && $entry['duelId'] === $duelId) {
                 return $entry['radar'];
             }
         }

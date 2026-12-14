@@ -35,10 +35,13 @@ final class InMemoryDemoRepository implements DemoRepository
 
     public function findForUser(int $userId, ?string $mapName, ?Outcome $outcome): array
     {
+        if ($outcome !== null) {
+            throw new \LogicException('The outcome filter is an SQL rule, checked on the seed.');
+        }
+
         $own = array_values(array_filter(
             $this->demos,
-            fn (Demo $demo): bool => $demo->userId === $userId && ($mapName === null || $demo->mapName === $mapName)
-                && ($outcome === null || $this->outcomeOf($userId, $demo->id) === $outcome),
+            static fn (Demo $demo): bool => $demo->userId === $userId && ($mapName === null || $demo->mapName === $mapName),
         ));
 
         usort($own, static fn (Demo $a, Demo $b): int => [$b->uploadedAt, $b->id] <=> [$a->uploadedAt, $a->id]);
@@ -135,6 +138,14 @@ final class InMemoryDemoRepository implements DemoRepository
         ));
     }
 
+    public function countTrackedForUser(int $userId): int
+    {
+        return count(array_filter(
+            $this->findForUser($userId, null, null),
+            fn (Demo $demo): bool => $demo->status === DemoStatus::Ready && ($this->tracking[$demo->id] ?? null) === Tracking::Tracked,
+        ));
+    }
+
     public function playersFor(int $userId, int $demoId): array
     {
         if ($this->findOwned($userId, $demoId) === null) {
@@ -168,17 +179,6 @@ final class InMemoryDemoRepository implements DemoRepository
         }
 
         return $players;
-    }
-
-    private function outcomeOf(int $userId, int $demoId): ?Outcome
-    {
-        $player = $this->trackedPlayersForUser($userId)[$demoId] ?? null;
-
-        return match (true) {
-            $player === null || $player->scoreOwn === $player->scoreEnemy => null,
-            $player->scoreOwn > $player->scoreEnemy => Outcome::Win,
-            default => Outcome::Loss,
-        };
     }
 
     public function trackingFor(int $userId, int $demoId): ?Tracking

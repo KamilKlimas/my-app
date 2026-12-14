@@ -8,7 +8,7 @@ use App\Model\Map;
 
 final class PdoMapRepository implements MapRepository
 {
-    private const string SELECT = 'SELECT id, name, pos_x, pos_y, scale, radar_image_path, lower_level_max_z, lower_radar_image_path FROM maps';
+    private const string SELECT = 'SELECT id, name, pos_x, pos_y, scale, radar_image_path, lower_radar_image_path FROM maps';
 
     public function __construct(private readonly \PDO $database)
     {
@@ -44,7 +44,6 @@ final class PdoMapRepository implements MapRepository
             (float) $row['pos_y'],
             (float) $row['scale'],
             $row['radar_image_path'] === null ? null : (string) $row['radar_image_path'],
-            $row['lower_level_max_z'] === null ? null : (float) $row['lower_level_max_z'],
             $row['lower_radar_image_path'] === null ? null : (string) $row['lower_radar_image_path'],
         );
     }

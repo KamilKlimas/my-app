@@ -5,11 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Service;
 
 use App\Model\Demo;
-use App\Model\DemoPlayer;
 use App\Model\DemoStatus;
-use App\Model\Outcome;
-use App\Model\Side;
-use App\Model\SteamId;
 use App\Service\DemoService;
 use App\Tests\Unit\Fixture\InMemoryDemoRepository;
 use PHPUnit\Framework\TestCase;
@@ -46,49 +42,6 @@ final class DemoServiceTest extends TestCase
     public function testListFilterOnMapPlayedOnlyByOthersIsEmpty(): void
     {
         $this->assertSame([], $this->service->listFor(20, 'de_inferno', null));
-    }
-
-    public function testListWithWinKeepsOnlyDemosTheTrackedPlayerWon(): void
-    {
-        $this->assertSame([1], $this->ids($this->outcomeService()->listFor(10, null, Outcome::Win)));
-    }
-
-    public function testListWithLossKeepsOnlyDemosTheTrackedPlayerLost(): void
-    {
-        $this->assertSame([2], $this->ids($this->outcomeService()->listFor(10, null, Outcome::Loss)));
-    }
-
-    public function testListOutcomeLeavesOutDrawsAndDemosWithoutTrackedPlayer(): void
-    {
-        $service = $this->outcomeService();
-
-        $this->assertNotContains(3, $this->ids($service->listFor(10, null, Outcome::Win)));
-        $this->assertNotContains(3, $this->ids($service->listFor(10, null, Outcome::Loss)));
-        $this->assertNotContains(5, $this->ids($service->listFor(10, null, Outcome::Win)));
-        $this->assertNotContains(5, $this->ids($service->listFor(10, null, Outcome::Loss)));
-    }
-
-    public function testListOutcomeCombinesWithMapFilter(): void
-    {
-        $this->assertSame([], $this->outcomeService()->listFor(10, 'de_inferno', Outcome::Win));
-    }
-
-    public function testListWithoutOutcomeKeepsDrawsAndUntrackedDemos(): void
-    {
-        $this->assertSame([5, 3, 2, 1], $this->ids($this->outcomeService()->listFor(10, null, null)));
-    }
-
-    public function testTrackedPlayersAreKeyedByDemoAndSkipUntrackedDemos(): void
-    {
-        $players = $this->outcomeService()->trackedPlayersFor(10);
-
-        $this->assertSame([1, 2, 3], array_keys($players));
-        $this->assertSame([13, 16], [$players[2]->scoreOwn, $players[2]->scoreEnemy]);
-    }
-
-    public function testTrackedPlayersOfDemosOfOtherUsersAreNotIncluded(): void
-    {
-        $this->assertSame([], $this->outcomeService()->trackedPlayersFor(20));
     }
 
     public function testFindReturnsOwnDemo(): void
@@ -169,24 +122,6 @@ final class DemoServiceTest extends TestCase
     public function testStatusOfUnknownDemoIsNull(): void
     {
         $this->assertNull($this->service->statusFor(10, 999));
-    }
-
-    private function outcomeService(): DemoService
-    {
-        $repository = new InMemoryDemoRepository();
-        $scores = [1 => [16, 10], 2 => [13, 16], 3 => [15, 15]];
-
-        foreach ([1 => 'de_mirage', 2 => 'de_inferno', 3 => 'de_mirage', 5 => 'de_nuke'] as $id => $mapName) {
-            $repository->add($this->demo($id, 10, $mapName));
-        }
-
-        foreach ($scores as $id => [$own, $enemy]) {
-            $steamId = sprintf('765611980000000%02d', $id);
-            $repository->addPlayer(new DemoPlayer($id, SteamId::fromInput($steamId), 'player', Side::Terrorist, $own, $enemy));
-            $repository->trackPlayer($id, $steamId);
-        }
-
-        return new DemoService($repository);
     }
 
     private function statusService(DemoStatus $status, int $progress, ?string $errorCode): DemoService

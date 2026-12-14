@@ -94,6 +94,10 @@ a:hover {
   border-color: var(--color-accent);
 }
 
+.skipped__summary:hover {
+  color: var(--color-text);
+}
+
 .dropzone:hover,
 .dropzone:focus-within {
   background: var(--color-surface-raised);

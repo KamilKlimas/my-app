@@ -58,25 +58,23 @@ assert($demo->mapName !== null);
             </form>
         </header>
 
+        <?php require __DIR__ . '/partials/steam-id-banner.html.php'; ?>
+
         <?php if ($tracking !== Tracking::Tracked): ?>
-            <section aria-labelledby="player-heading">
+            <section class="player-pick" aria-labelledby="player-heading">
                 <h2 id="player-heading"><?= $e($t('demo.player.heading')) ?></h2>
-                <?php if ($tracking === Tracking::NoSteamId): ?>
-                    <p><?= $e($t('demo.player.no_steam_id')) ?> <a href="/account"><?= $e($t('demo.player.add_steam_id')) ?></a></p>
-                <?php else: ?>
-                    <p><?= $e($t('demo.player.not_in_demo')) ?></p>
-                <?php endif; ?>
+                <p class="player-pick__lead"><?= $e($t($tracking === Tracking::NoSteamId ? 'demo.player.no_steam_id' : 'demo.player.not_in_demo')) ?></p>
 
                 <?php if ($players !== []): ?>
-                    <form method="post" action="/demos/<?= (int) $demo->id ?>/player">
+                    <form class="player-pick__form" method="post" action="/demos/<?= (int) $demo->id ?>/player">
                         <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
-                        <label for="tracked-player"><?= $e($t('demo.player.label')) ?></label>
-                        <select id="tracked-player" name="steam_id">
+                        <label class="player-pick__label" for="tracked-player"><?= $e($t('demo.player.label')) ?></label>
+                        <select class="filters__select" id="tracked-player" name="steam_id">
                             <?php foreach ($players as $player): ?>
                                 <option value="<?= $e($player->steamId->value) ?>"><?= $e($player->name) ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <button type="submit"><?= $e($t('demo.player.submit')) ?></button>
+                        <button class="button button--small" type="submit"><?= $e($t('demo.player.submit')) ?></button>
                     </form>
                 <?php endif; ?>
             </section>
@@ -177,13 +175,13 @@ assert($demo->mapName !== null);
         </section>
 
         <?php if ($skippedTotal > 0): ?>
-            <details>
-                <summary><?= $e($t('demo.skipped.summary', ['count' => (int) $skippedTotal])) ?></summary>
-                <p><?= $e($t('demo.skipped.lead')) ?></p>
+            <details class="skipped">
+                <summary class="skipped__summary"><?= $e($t('demo.skipped.summary', ['count' => (int) $skippedTotal])) ?></summary>
+                <p class="skipped__text"><?= $e($t('demo.skipped.lead')) ?></p>
                 <?php if ($skippedOwn === []): ?>
-                    <p><?= $e($t('demo.skipped.none_yours')) ?></p>
+                    <p class="skipped__text"><?= $e($t('demo.skipped.none_yours')) ?></p>
                 <?php else: ?>
-                    <ul>
+                    <ul class="skipped__list">
                         <?php foreach ($skippedOwn as $skippedDuel): ?>
                             <li><?= $e($t('demo.skipped.item', [
                                 'round' => $skippedDuel->roundNumber,

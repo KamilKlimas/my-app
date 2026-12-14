@@ -134,7 +134,11 @@ Do not edit migrations 001–005. Keep `database/seeds/demo_accounts.sql` idempo
   validation error → 422 with the form and the typed value kept. Template `public/views/account.html.php` with the shared partials, the CSRF field partial, a `<label>`, a help text explaining where to find the profile link, and the current value.
   A link to `/account` in the header partial (`$navItems` or the user menu), a field in `register.html.php`.
 - [x] All texts as keys in `lang/pl.php` and `lang/en.php` (`account.*`, `register.steam*`, `register.error.steam_*`); `TranslatorTest` stays green.
-- [ ] Banner "Add your Steam ID" (a partial, shown on `/demos` and on the demo page when `steamId` is null), translated.
+- [x] Banner "Add your Steam ID" (a partial, shown on `/demos` and on the demo page when `steamId` is null), translated.
+- [x] Done 2026-12-14: `partials/steam-id-banner.html.php` checks `$user->steamId === null` itself; on `/demos` above the stats, on `/demos/{id}` above "Which player are you?"
+  (also when an override tracks a player, since the next demo still needs it); the section keeps only "pick the player you were" and the form (`demo.player.add_steam_id` dropped).
+  Minimal token styles: `.banner` (components.css), `.player-pick` and the skipped-duels `<details>` `.skipped` (demos.css). curl as nightowl: banner absent with the Steam ID, present on `/demos` and `/demos/1`
+  after clearing it (POST /account/steam 303), absent again after restoring it; PHPUnit 378 green. Not checked by the agent: 360/768/1440 px, keyboard, both themes.
 - [x] Tests (in-memory repository): register with a valid ID stores it; register with an invalid ID returns the error code and creates nothing; register without one still works; change, clear, and reject invalid.
 - **Done when (curl, with session cookie and token):** `GET /account` 200 (guest: 303 `/login`); valid POST 303 and the value shows on the page; `https://evil.example/profiles/76561198000000000` and a vanity link give 422; a POST without a CSRF token gives 403; the demo accounts in the seed get Steam IDs that match players in the seeded duels (T8).
 

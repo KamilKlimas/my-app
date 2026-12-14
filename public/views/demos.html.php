@@ -14,6 +14,8 @@ require __DIR__ . '/partials/header.html.php';
             <a class="button button--outline" href="/training"><?= $e($t('demos.open_training')) ?></a>
         </header>
 
+        <?php require __DIR__ . '/partials/steam-id-banner.html.php'; ?>
+
         <section class="overview" aria-labelledby="stats-heading">
             <h2 id="stats-heading" class="visually-hidden"><?= $e($t('demos.stats.heading')) ?></h2>
             <dl class="stats__list">

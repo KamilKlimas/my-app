@@ -13,11 +13,11 @@ Po etapie M3 (upload i worker) oraz M2 (konta) działają rejestracja, logowanie
 (akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
 Strona hotspotów liczy miejsca śmierci z widoku `v_death_hotspots` dla map zalogowanego użytkownika (filtry: mapa, okres, problem, strona). Radar na `<canvas>` (`public/js/radar.js`, dane z API radaru niżej) rysuje na stronie dema wybrany pojedynek (Ty, linia celowania, przeciwnik, linia wzroku, miejsce śmierci, inne śmierci rundy), a na Hotspots koła o polu proporcjonalnym do liczby śmierci w kolorze głównego problemu; de_nuke ma przełącznik poziomów. Bez JavaScriptu zostają listy i tabela.
-Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki (ze wszystkich gotowych dem, niezależnie od filtrów), kolumny „wynik” i „przegrane pojedynki” oraz filtr `?outcome=` liczą się z danych śledzonego gracza (`demo_players`, `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
+Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki (ze wszystkich gotowych dem, niezależnie od filtrów), kolumny „wynik” i „przegrane pojedynki” oraz filtr `?outcome=` liczą się z danych śledzonego gracza (`demo_players`, `duels`). Baza ma tabele `users`, `maps`, `demos`, `demo_players`, `diagnosis_types`, `duels`, `duel_diagnoses` i `skipped_duels`, widoki `v_tracked_players`, `v_tracked_duels` i `v_death_hotspots` oraz dane demo (sekcja o migracjach niżej).
 
 Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny kontener `worker` (Python, `demoparser2`) co 3 s bierze z bazy najstarsze demo `pending`
 (w transakcji z `FOR UPDATE SKIP LOCKED`, więc dwa workery nigdy nie wezmą tego samego), czyta nagłówek pliku (mapę), potem całe demo: graczy, przegrane pojedynki wszystkich graczy i ich diagnozy, i zapisuje to w jednej transakcji razem ze statusem `ready`.
-Błąd to kod: `invalid_header` (to nie jest demo), `parse_error` (plik uszkodzony lub obcięty) albo `unknown_map` (mapy nie ma w tabeli `maps`). Strony pokażą pojedynki w dalszej części M4. Status widać na `/demos` i odświeża się sam, bez przeładowania strony.
+Błąd to kod: `invalid_header` (to nie jest demo), `parse_error` (plik uszkodzony lub obcięty) albo `unknown_map` (mapy nie ma w tabeli `maps`). Pojedynki pokazują `/demos`, strona dema i `/hotspots`. Status widać na `/demos` i odświeża się sam, bez przeładowania strony.
 
 Aplikacja do oddania działa lokalnie w Dockerze: `docker compose up --build -d`, potem http://localhost:8080 (prowadzący akceptuje uruchomienie na localhost, więc nie ma publicznego adresu).
 Opcjonalnie: stos produkcyjny (Caddy z HTTPS → nginx → PHP → PostgreSQL + worker) z `compose.production.yaml` opisuje [docs/deployment.md](docs/deployment.md); sprawdzony lokalnie z `DOMAIN=localhost`.
@@ -87,7 +87,7 @@ GET /api/duels/{id}
 
 - `you`: gracz w chwili pierwszego kontaktu (tam też stoi `killer`), `yaw` w stopniach jak w grze: 0 = w prawo (+x), 90 = w górę radaru (+y), przeciwnie do wskazówek zegara, zakres −180…180.
   Bez kontaktu (zabójca niewidoczny, `trainable: false`) `you` to miejsce śmierci, a `yaw` to `null`.
-- `death`: miejsce śmierci (ten sam punkt co w Hotspots); `otherDeaths`: pozostałe śmierci tej rundy, wszystkich graczy, `side` ofiary `CT` albo `T`.
+- `death`: miejsce śmierci (ten sam punkt co w Hotspots); `otherDeaths`: pozostałe zapisane przegrane pojedynki tej rundy, wszystkich graczy (bez teamkilli, samobójstw, śmierci od bomby i pojedynków pominiętych w `skipped_duels`), `side` ofiary `CT` albo `T`.
 
 ```json
 GET /api/hotspots?map=de_inferno&days=7|30|90|all&issue=<kod>|all&side=both|ct|t
@@ -118,7 +118,7 @@ nie są ani wygraną, ani przegraną, więc widać je tylko przy `all`.
 | Backend         | PHP 8.3 (PHP-FPM), własny router i kontrolery         |
 | Frontend        | HTML, czysty CSS                                     |
 | Serwer HTTP     | nginx                                                |
-| Baza danych     | PostgreSQL 17 (PDO, zapytania przygotowane; dziś tabele `users`, `maps` i `demos`) |
+| Baza danych     | PostgreSQL 17 (PDO, zapytania przygotowane; osiem tabel i trzy widoki) |
 | Worker          | Python 3.13, `demoparser2`, `psycopg` 3 (katalog `worker/`)  |
 | Produkcja       | Caddy (HTTPS) przed nginx, `compose.production.yaml`  |
 | Narzędzia       | Composer (autoloading PSR-4), PHPUnit 12, pytest (worker), Mailpit, pgAdmin |
@@ -264,23 +264,23 @@ Pełne konwencje i zasady dla agentów AI: [AGENTS.md](AGENTS.md).
 ├── docs/                   # opis produktu, architektura, roadmapa, kryteria oceny, wdrożenie
 ├── lang/                   # katalogi tłumaczeń pl.php i en.php (te same klucze)
 ├── public/                 # document root nginx
-│   ├── css/                # variables → base → layout → components → demos → states → responsive
-│   ├── js/                 # moduły przeglądarki: theme.js, api.js (jedyny fetch), demo-upload.js, demo-status.js
+│   ├── css/                # variables → base → layout → components → demos → radar → states → responsive
+│   ├── js/                 # moduły przeglądarki: theme.js, api.js (jedyny fetch), demo-upload.js, demo-status.js, radar.js (radar na canvas)
 │   ├── index.php           # front controller, rejestracja tras
-│   └── views/              # szablony stron + partials/ (header, footer, upload-form, demo-row, csrf-field)
+│   └── views/              # szablony stron + partials/ (header, footer, upload-form, demo-row, csrf-field, radar, steam-id-banner)
 ├── src/
-│   ├── controllers/        # App\Controller\*: AppController i kontrolery obszarów (Security: logowanie, rejestracja, wylogowanie; Locale: przełącznik PL/EN; Demo: lista, szczegóły, upload); Api/: kontrolery JSON
+│   ├── controllers/        # App\Controller\*: AppController i kontrolery obszarów (Security: logowanie, rejestracja, wylogowanie; Locale: przełącznik PL/EN; Account: Steam ID; Demo: lista, szczegóły, upload, wybór gracza; Hotspot: hotspoty); Api/: kontrolery JSON (upload, status, radar pojedynku i hotspotów)
 │   ├── I18n/               # Locale (wybór języka), Translator (klucz → tekst)
-│   ├── Http/               # Query (odczyt $_GET i $_POST), Session, Csrf, CurrentUser (zalogowany z sesji), Access i AccessGuard (poziomy dostępu tras), wyjątki HTTP (400/401/403/404/413/503), ApiPath i JsonResponse (odpowiedzi JSON), UploadedFile i RequestSizeGuard (upload), Redirect (303)
+│   ├── Http/               # Query (odczyt $_GET i $_POST), Session, Csrf, CurrentUser (zalogowany z sesji), Access i AccessGuard (poziomy dostępu tras), wyjątki HTTP (400/401/403/404/413/503), ApiPath i JsonResponse (odpowiedzi JSON), UploadedFile i RequestSizeGuard (upload), Redirect (303), RadarMap (część mapy w danych radaru)
 │   ├── Database/           # DatabaseConfig (zmienne DB_*), ConnectionFactory (PDO), MigrationPlan i MigrationRunner (migracje)
-│   ├── Model/              # User, Role, Demo, DemoStatus: obiekty danych bez SQL
-│   ├── Repository/         # UserRepository, DemoRepository (interfejsy), ich implementacje Pdo*: jedyne miejsce z SQL
-│   ├── Service/            # AuthService, AccountService, DemoService (dema użytkownika, status), DemoUploadService (reguły uploadu), DemoStorage i LocalDemoStorage (pliki w storage/)
+│   ├── Model/              # User, Role, Demo, DemoStatus, Duel, DemoPlayer, DuelStats, DuelRadar, Map, Hotspot i inne: obiekty danych i enumy bez SQL
+│   ├── Repository/         # UserRepository, DemoRepository, DuelRepository, HotspotRepository, MapRepository, PatternRepository (interfejsy), ich implementacje Pdo*: jedyne miejsce z SQL
+│   ├── Service/            # AuthService, AccountService, DemoService (dema użytkownika, status), DuelService (pojedynki, śledzony gracz, statystyki, radar), HotspotService, HotspotFilter, HotspotGrid, RadarProjection (hotspoty i rzut na radar), DemoUploadService (reguły uploadu), DemoStorage i LocalDemoStorage (pliki w storage/)
 │   ├── View/               # View: renderuje szablon z $e, $t, $lang i tokenem CSRF
 │   └── Routing.php         # router GET/POST z parametrami {param}, poziom dostępu każdej trasy, kontrolery z klasy albo fabryki
 ├── storage/                # wgrane dema (storage/demos/<hex>.dem), w .gitignore, poza public/
-├── tests/Unit/             # testy PHPUnit (router, Query, Session, Csrf, CurrentUser, AccessGuard, wyjątki HTTP, Redirect, JSON API, upload, DatabaseConfig, MigrationPlan, Environment, AuthService, AccountService, DemoService, DemoUploadService, Locale, Translator)
-├── worker/                 # worker Pythona: Dockerfile, duellab_worker/ (kolejka, nagłówek dema), tests/ (pytest)
+├── tests/Unit/             # testy PHPUnit (router, Query, Session, Csrf, CurrentUser, AccessGuard, wyjątki HTTP, Redirect, JSON API, upload, DatabaseConfig, MigrationPlan, Environment, AuthService, AccountService, DemoService, DuelService, DuelStats, Hotspot*, RadarProjection, DiagnosisCode, DemoUploadService, Locale, Translator)
+├── worker/                 # worker Pythona: Dockerfile, duellab_worker/ (kolejka, nagłówek, pojedynki, diagnozy, zapis), tests/ (pytest)
 ├── composer.json           # autoloading PSR-4, PHPUnit jako zależność dev
 ├── docker-compose.yaml     # usługi server, php, db, worker, mailpit, pgadmin-wdpai
 ├── phpunit.xml             # konfiguracja testów

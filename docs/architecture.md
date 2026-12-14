@@ -1,6 +1,6 @@
 # DuelLab: architecture
 
-Status: target design, last updated 2026-12-01 (end of M3; the app is submitted running locally in Docker, there is no live deploy). Parts not in the repository yet are marked *(planned)*.
+Status: target design, last updated 2026-12-15 (M4: real duels, hotspots and the radar; the app is submitted running locally in Docker, there is no live deploy). Parts not in the repository yet are marked *(planned)*.
 This file records decisions and their reasons. Coding rules are in the `AGENTS.md` files.
 
 ## Why it looks like this
@@ -208,9 +208,9 @@ public/index.php → src/Routing.php → controller → service → repository i
   instead of failing every request. Ownership of a record (`owner` below) is a check on the record, not the route,
   and since M3 is a condition in the demo queries. Protected pages are not cached: the session sends `Cache-Control: no-store` on every page,
   so "back" after logout does not show them.
-- Services hold business logic: today `AuthService` (login check, registration) and `AccountService` (the stored language); `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: scenario generation,
+- Services hold business logic: today `AuthService` (login check, registration), `AccountService` (the stored language and Steam ID), `DemoService` (a user's demos, the status payload), `DuelService` (a demo's duels, the tracked player, stats, the duel radar), `HotspotService` (the hotspot filter and report, with `HotspotFilter`, `HotspotGrid` and `RadarProjection`) and `DemoUploadService` (upload checks; it takes `UploadedFile` (App/Http), a pure value object built from one `$_FILES` entry, so the service never touches a superglobal and stays unit-testable); planned: scenario generation,
   `.cfg` export, e-mail. Diagnosis is not a PHP service: it runs in the worker (D1), and PHP only reads the stored results.
-- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`, `DuelRepository` → `PdoDuelRepository`, `HotspotRepository` → `PdoHotspotRepository`, `MapRepository` → `PdoMapRepository`).
+- Repositories are the only place with SQL, each behind an interface (today `UserRepository` → `PdoUserRepository`, `DemoRepository` → `PdoDemoRepository`, `DuelRepository` → `PdoDuelRepository`, `HotspotRepository` → `PdoHotspotRepository`, `MapRepository` → `PdoMapRepository`, `PatternRepository` → `PdoPatternRepository`).
   Services depend on the interface, so unit tests swap in an in-memory double and need no database.
   Rows are mapped to `readonly` models by hand, which keeps types explicit and works with `readonly` (unlike `FETCH_CLASS`).
 - Objects are wired by hand in `public/index.php`. No DI container, because it is easier to explain at the demo.
@@ -221,7 +221,7 @@ public/index.php → src/Routing.php → controller → service → repository i
   by value when it is created, so a factory defined earlier would capture undefined variables.
 - Equal login timing (M2): for an unknown e-mail `AuthService` still runs `password_verify()` against a fixed bcrypt hash
   of the same cost. Otherwise the missing bcrypt work makes the answer measurably faster and reveals which e-mails have accounts.
-- Layers for users and demos (M2, M3): the other controllers keep mock data until the milestones that build their data. Ownership of a demo is a condition in the SQL (`WHERE d.id = :id AND d.user_id = :user_id`), so a missing and a foreign id both end as 404. That SQL is verified by curl with two accounts; unit tests cover `DemoService` against an in-memory double, and there are no database integration tests.
+- Layers for users and demos (M2, M3, M4): only `/training` and `/admin` keep mock data until the milestones that build their data. Ownership of a demo is a condition in the SQL (`WHERE d.id = :id AND d.user_id = :user_id`), so a missing and a foreign id both end as 404. That SQL is verified by curl with two accounts; unit tests cover `DemoService` against an in-memory double, and there are no database integration tests.
 - Malformed vs unknown query input (M1): a parameter that is not a string (`?map[]=x`, PHP turns it into an array)
   cannot be interpreted, so it is 400. A string outside the whitelist (`?map=foo`) falls back to the default, so an
   old or hand-edited link still opens the page. `BadRequest` is one of the `HttpException` subclasses.
@@ -263,7 +263,7 @@ sequenceDiagram
         A-->>B: {"data": {"status": "processing", "progress": 40}} (401 JSON for a guest, 404 JSON for a foreign id)
     end
     W->>D: claim one pending demo (transaction, FOR UPDATE SKIP LOCKED)
-    W->>D: M3: read the header, set map_id and status = ready (or failed + error_code); M4 adds the duels
+    W->>D: read the header and the whole demo; store players, duels, diagnoses, skipped duels and status = ready in one transaction (or failed + error_code)
 ```
 
 The limit of 3 `pending`/`processing` demos per user throttles the worker queue, not total disk use: a user can still keep any number of finished demos. A hard quota would need `pg_advisory_xact_lock(user_id)` around a size sum plus the insert (future work; it would also close the small race that lets two parallel uploads exceed the limit by one).
@@ -284,12 +284,17 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | POST | `/logout` | all | ends the session; a guest just gets a fresh session | exists |
 | GET, POST | `/password/forgot` | guest | send a reset link | planned (M6; the login page already links to `/forgot-password`, unify the address then) |
 | GET, POST | `/password/reset/{token:[a-f0-9]{64}}` | guest | set a new password | planned |
-| GET | `/demos` | user | list and upload page | exists (the list from `demos`; stats and `?outcome=` mock until M4) |
+| GET | `/account` | user | account settings (the Steam ID) | exists |
+| POST | `/account/steam` | user | save or clear the Steam ID (303 `/account?saved=1`; 422 with the error) | exists |
+| GET | `/demos` | user | list and upload page | exists (the list from `demos`; stats, score, lost-duels column and `?outcome=` from the tracked player's data) |
 | POST | `/demos` | user | upload (form, 303 `/demos?uploaded=1`; 422 with the error; 413 for a body over `post_max_size`) | exists |
 | POST | `/api/demos` | user | the same upload for `fetch` (`Api\DemoUploadController`, same `DemoUploadService`): 202 `{"data": {"id", "status": "pending"}}`, 422 `{"error": {"code": <upload error code>, "status": 422}}`, 413 JSON | exists |
-| GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (from `demos`, owner in SQL; duel list mock until M4) |
+| GET | `/demos/{id:\d+}` | owner | lost duels and radar | exists (the tracked player's duels from `v_tracked_duels`, owner in SQL; `?duel=` digits, else 400) |
+| POST | `/demos/{id:\d+}/player` | owner | "Which player are you?": the per-demo override (303 back; bad Steam ID 400, player not in the demo 404) | exists |
 | GET | `/api/demos/{id:\d+}/status` | owner | JSON `{"data": {"status", "progress", "errorCode"?, "map"?}}` for polling; guest 401, foreign or missing id 404 (JSON) | exists |
-| GET | `/hotspots?map=&days=&issue=&side=` | user | filtered hotspots | exists (mock; the four filters work on the mock data) |
+| GET | `/api/duels/{id:\d+}` | owner | JSON radar of one tracked duel (shape in README); guest 401, foreign, missing or untracked duel 404 (JSON) | exists |
+| GET | `/hotspots?map=&days=&issue=&side=` | user | filtered hotspots | exists (from `v_death_hotspots`) |
+| GET | `/api/hotspots?map=&days=&issue=&side=` | user | JSON radar of the same report as the page; an array parameter 400 (JSON) | exists |
 | GET | `/training` | user | the user's training sets | exists (mock) |
 | POST | `/api/training-sets` | user | JSON, create a set | planned |
 | GET | `/training-sets/{id:\d+}` | owner | the set | planned |
@@ -312,7 +317,7 @@ the record check is a condition in the query of `PdoDemoRepository::findOwned` (
 | `duels` *(exists)* | round, ticks, victim and killer Steam ID, victim side (`CT`/`T` in that round), position and view at first contact, spawn (contact − 48 ticks), killer position, death position, weapons, measured values (crosshair offset, speed at shot, time to damage, enemies involved), flashed; lost duels of **every** player of the demo (D2). No contact (never visible) = `first_contact_tick`, contact, spawn and crosshair offset all NULL together (`duels_contact_all_or_none`). `trainable` is a generated column (`first_contact_tick IS NOT NULL AND NOT flashed`), so the glossary rule has one home and the worker never writes it. `UNIQUE (demo_id, victim_steam_id, death_tick)` makes re-runs idempotent and its index serves lookups by demo; CHECKs: no self kill, contact ≤ death, angle and value ranges (migration 008) | `demo_id` CASCADE (duels come from the demo); `(demo_id, victim_steam_id)` and `(demo_id, killer_steam_id)` → `demo_players` CASCADE (a duel without its player means nothing; the key also makes both players of this very demo) |
 | `diagnosis_types` *(exists)* | code (CHECK on the six codes, unique; the translation key follows from it), severity (unique, so the primary diagnosis never ties), trainable, `threshold` (NUMERIC > 0, NULL for yes/no rules) and `unit` (`deg`, `u/s`, `ms`, `enemies`), set together or not at all (D9); the six rows are seeded by migration 007 | — |
 | `duel_diagnoses` *(exists)* | measured value per diagnosis, in the type's unit, ≥ 0; NULL exactly for types without a threshold (`flashed`, `not_visible`), kept by the worker because a CHECK cannot read `diagnosis_types`; key `(duel_id, diagnosis_type_id)` (migration 009) | `duel_id` CASCADE; `diagnosis_type_id` RESTRICT (a type in use cannot be deleted) |
-| `skipped_duels` *(exists)* | lost duels the worker could not measure because tick data in their window was missing (D11): round, death tick, victim and killer Steam ID, `reason` (CHECK `tick_gap`: no player has a row on that tick; `player_missing`: the tick exists without this player) and `missing_tick` (the first tick the measurement needed, ≤ death); key `(demo_id, victim_steam_id, death_tick)` like `duels_one_death`; no self kill (migration 015). Read by nobody yet: an expert panel on the demo page | `demo_id` CASCADE; `(demo_id, victim_steam_id)` and `(demo_id, killer_steam_id)` → `demo_players` CASCADE, as in `duels` |
+| `skipped_duels` *(exists)* | lost duels the worker could not measure because tick data in their window was missing (D11): round, death tick, victim and killer Steam ID, `reason` (CHECK `tick_gap`: no player has a row on that tick; `player_missing`: the tick exists without this player) and `missing_tick` (the first tick the measurement needed, ≤ death); key `(demo_id, victim_steam_id, death_tick)` like `duels_one_death`; no self kill (migration 015). Read by `PdoDuelRepository::skippedForDemo()` for the collapsed panel on the demo page | `demo_id` CASCADE; `(demo_id, victim_steam_id)` and `(demo_id, killer_steam_id)` → `demo_players` CASCADE, as in `duels` |
 | `training_sets` | name, created time | `user_id` CASCADE; `map_id` RESTRICT |
 | `training_set_items` | position in the set | `training_set_id` CASCADE; `duel_id` CASCADE (a scenario without its duel is empty) |
 | `password_resets` | token hash, expiry, used time | `user_id` CASCADE |
@@ -461,11 +466,12 @@ Decided with the owner on 2026-12-02 (D3 changed on 2026-12-03 after the parser 
   - First contact is searched in the last 2 s before the death (`CONTACT_WINDOW_SECONDS`); a killer seen for longer gets contact at the window start. The worker asks the parser only for the ticks of those windows plus the 0.75 s spawn lead (176 ticks per death).
   - Crosshair offset is measured feet to feet: the eye and head heights (about 64 units each) cancel out. Crouching (eyes about 46) is ignored; T23 checks whether that matters.
   - `victim_weapon` is the display name of the weapon in hand on the tick before the death (`AK-47`), because `player_death` names only the killer's weapon; `killer_weapon` is the display name of the killer's weapon on the same tick, but only for a gunfire kill (`is_gunfire` on the event's item); a grenade, fire or knife kill, or an empty prop, keeps the event's item name (`hegrenade`).
-    The killer's weapon on the tick before a gunfire death is the one that fired (a hitscan shot, no switch on the same tick), so no item-to-name table is needed; the killer's row on that tick always exists, because the contact search already reads it (or the duel is skipped).
+    The killer's weapon on the tick before a gunfire death is the one that fired (a hitscan shot, no switch on the same tick), so no item-to-name table is needed. The contact search stops at the first contact, so the killer's row on that tick may be missing; then the event's item name is kept instead of skipping the duel.
+    Both names are cut to the column length (`WEAPON_NAME_MAX_LENGTH = 32`, `VARCHAR(32)` from 008), so an overlong value from a demo never fails the insert and leaves the demo stuck in `processing`.
     Migration 014 commented the columns, 017 the new `killer_weapon` rule; rows parsed before 017 keep `ak47` until the demo is parsed again.
   - Flashed = `flash_duration > 0` on the tick before the death (Parser facts, 1). It also counts a nearly faded flash; T23 decides whether to require more.
   - Missing tick data in a duel window skips **that duel only** (owner, 2026-12-10, T12a; until then it failed the whole demo as `parse_error`). The demo still becomes `ready`, and the duel goes to `skipped_duels`
-    with a reason code and the first missing tick, so nothing disappears silently and a later expert panel can show it without cluttering the page. Any row the measurement needs counts (contact search, spawn, shots, hits, weapon and flash before the death):
+    with a reason code and the first missing tick, so nothing disappears silently and a later expert panel can show it without cluttering the page. Any row the measurement needs counts (contact search, spawn, shots, hits, the victim's weapon and flash before the death):
     nothing is filled in from neighbouring ticks, because an invented contact or speed would look like a measurement. `tick_gap` = no player has a row on that tick (a server hitch: `ks-vs-mana-m1-dust2.dem` lacks ticks 65583–65632, one of 117 duels skipped);
     `player_missing` = the tick exists without this player. There is no demo-level limit: a demo with most ticks missing becomes `ready` with most duels skipped, and the skipped list says why.
   - The SteamID64 range lives in three languages (migration 006, `SteamId`, `match.py`); `SteamIdRangeConsistencyTest` fails when they differ. The worker needs it to skip bots (ID 0) before the CHECK would refuse the whole save.

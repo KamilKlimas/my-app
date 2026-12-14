@@ -323,7 +323,7 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - [x] Done 2026-12-10: decided with the owner: "who is me" moved into a new view `v_tracked_players` (migration 016, `v_tracked_duels` joins it, same 22 rows on the seed), so `DemoRepository::trackingFor()` (`Tracking`: `Tracked`, `NoSteamId`, `NotInDemo`) follows the same rule;
   players and the override live on `DemoRepository` (it owns `demos`); stats are `DuelService::statsFor()` → `DuelStats` (top issue = most frequent primary diagnosis, share of all lost duels), not on `DemoService`; the page wiring and `issue.*` keys stay in T18/T19.
   Unit tests cover only PHP logic (selection, stats); the SQL rules were checked on the seed in rolled-back transactions (counts equal psql, foreign user → empty, override and `NotInDemo`/`NoSteamId`). PHPUnit 338 green.
-- [x] `findForDemo(userId, demoId): list<Duel>` (reads `v_tracked_duels`, so only the tracked player's duels; ordered by round and tick, diagnoses joined in one query, no N+1), `findOwned(userId, duelId): ?Duel`,
+- [x] `findForDemo(userId, demoId): list<Duel>` (reads `v_tracked_duels`, so only the tracked player's duels; ordered by round and tick, diagnoses joined in one query, no N+1), `findOwned(userId, duelId): ?Duel` (removed 2026-12-15 with `DuelService::findDuel()`: no caller, the radar reads `findRadar()`),
   `playersForDemo(userId, demoId)`, `setTrackedPlayer(userId, demoId, steamId): bool` (the manual override for one demo; the player must belong to the demo; it does **not** touch `users.steam_id`).
 - [x] `DuelService` wraps them (listing, the selected duel with fallback, the "pick your player" action) and `DemoService` gets real stats (`demosAnalysed`, `lostDuels`, `trainableDuels`, top issue, duels per match) replacing `DemoController::STATS` and `ISSUES`.
 - [x] Tests against in-memory fakes: owner sees own duels; another user's demo or duel → null; a player that is not in the demo is rejected; no tracked player (no Steam ID, no override) → empty list, not an error;
@@ -370,7 +370,7 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   Not checked by the agent: 360/768/1440 px and keyboard; the player section has no styles yet.
 - [x] Show the killer weapon as a display name (`ak47` → `AK-47`), in the worker (preferred, one source) or a PHP map; today the line reads "AK-47 vs ak47" (D11).
   Done 2026-12-14 in the worker: for a gunfire kill `killer_weapon` is the killer's `active_weapon_name` on the tick before the death (already parsed: the window covers every player); a grenade, fire or knife kill or an empty prop keeps the item name.
-  No plausibility check against the item name: it would need the item-to-name table this change avoids, and the weapon held on the tick before a hitscan kill is the one that fired. No fallback for a missing killer row: the contact search reads it first, so such a duel is already skipped.
+  No plausibility check against the item name: it would need the item-to-name table this change avoids, and the weapon held on the tick before a hitscan kill is the one that fired. A missing killer row on that tick falls back to the item name (2026-12-15; the contact search stops at the first contact, so it need not read that tick).
   Migration 017 rewrites the `killer_weapon` comment (and drops the "compare only through a mapping" sentence from `victim_weapon`); the seed now has display names for both weapons. Existing rows in the dev DB are not migrated: seeded rows stay until `down -v` (the seed is `ON CONFLICT DO NOTHING`), parsed demos until they are parsed again. No PHP change.
   Checks: worker pytest 193 passed, PHPUnit green, migration 017 applied. Not checked: a real demo re-parsed end to end.
 - [x] Replace the mock block in `DemoController::renderDemo` with `DuelService`. Missing, foreign or non-`ready` demo stays 404.
@@ -401,6 +401,8 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   Also fixed: `/demos` died with a fatal error at the JS `<template>` row (placeholder `Demo` built with 10 of 13 arguments).
   Checks: cards 5/17/12 (71%), top issue crosshair_off 24% (4 of 17), rows 13:16/10 and 13:9/7 equal psql for nightowl; `?outcome=win` → demo 2, `loss` → demo 1, `x` → all 6, `outcome[]=x` 400, `map=de_mirage&outcome=win` empty. PHPUnit 387 green.
   Not checked: 360/768/1440 px, keyboard, an account with no ready demos in the browser (covered by `DuelStats` tests).
+  Changed 2026-12-15 (review): duels per match divides by the ready demos with the tracked player in them (`DemoRepository::countTrackedForUser()`, `DuelStats::$trackedDemos`), so nightowl's card reads 17/2 = 8.5;
+  the outcome tests on the in-memory fake were removed (they tested the fake's copy of the rule; the fake now throws for an outcome), the SQL rule stays checked on the seed.
 - [x] Stats cards from `DemoService` (T15); `?outcome=` becomes real through `demo_players.score_own/score_enemy` of the tracked player; demos without a tracked player or score are neither win nor loss (as today).
   The lost-duels column in the table comes from a count query, not a per-row query.
 - **Done when:** the cards equal the SQL; the filter still falls back to `all` on bad values.
@@ -421,7 +423,7 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 
 ### T21. JSON API for the radar  (D6; skill `add-route`; new routes are **[ASK]**)
 - [x] Done 2026-12-14: D10's level rule has one home, the SQL function `map_level(z, lower_level_max_z)` (migration 018), called by `v_death_hotspots` (replaced, same columns, groups unchanged) and by `PdoDuelRepository::findRadar()`;
-  PHP never compares z. The duel payload reads `v_tracked_duels` (same rule as `findOwned`: the tracked player's duel of the user's ready demo) with the other deaths of the round (every player, from `duels`) in a second query gated by the same condition;
+  PHP never compares z. The duel payload reads `v_tracked_duels` (the tracked player's duel of the user's ready demo) with the round's other stored lost duels (every player, from `duels`: no teamkills, suicides, bomb or skipped deaths) in a second query gated by the same condition;
   "you" stands at first contact with `contact_yaw` (the killer is stored at first contact too), at the death with `yaw: null` when there was no contact, and `death` is sent separately (T22 opens on its level).
   `HotspotService::filterFor()` is the one filter reading for the page and the API. Shapes are in the README (API). curl: own duel 200 (duel 11: 1 other death = psql), foreign/missing/untracked duel 404, `abc` 404, guest 401 on both,
   `?map[]=x` 400, unknown filter values fall back, hotspot counts equal the page and a hand-written `GROUP BY` (inferno 4/2/1, mirage `crosshair_off` 3; admin's de_nuke (2, −3) split into levels 0 and 1). PHPUnit 402 green; migration also run on an empty database.
@@ -442,6 +444,10 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
   the "All spots" list also names the main issue. The figure is `hidden` until the script runs, so without JS only the lists and table show. Checked: PHPUnit 402 green, `php -l`, `node --check` on the JS,
   curl as nightowl and admin: `/demos/1`, `/demos/2`, `/demos/4`, `/hotspots` 200 without PHP warnings and with the markup, `/demos/3` 404, `/api/duels/<admin duel>` as nightowl 404 JSON, `/js/radar.js` and `/css/radar.css` 200.
   Not checked by the agent (no browser): the drawing itself, positions against the in-game overview, both themes, 360/768/1440 px, keyboard order.
+- [x] Done 2026-12-15 (review fixes, `8f17bcb`, `7cd640d`, `f005ba6`): worker: weapon names cut to `VARCHAR(32)` (`WEAPON_NAME_MAX_LENGTH`), a missing killer row gives the item name; radar: the death cross drawn last (no longer hidden under "you"),
+  `[data-radar]` on the whole demo-page section, selected duel highlighted (`.duel-item[aria-current]`), the status announces the shown duel (`demo.radar.shown`), a click on the same duel retries after an error, failed images not cached,
+  redraw on a `devicePixelRatio` change, joined texts became keys (`demo.weapons`, `common.score`, `hotspots.spot_summary`); PHP: duels per match over demos with the tracked player, dead `findOwned()`/`findDuel()`/`DuelRadar::$duelId`/`Map::$lowerLevelMaxZ` removed,
+  `RadarMap` moved to `App\Http`, outcome tests on the fake removed.
 - [x] `public/js/radar.js` (ES module, loaded by the footer partial on the two pages; all network calls through `api.js`): fetches the payload from T21, loads the map image (`maps.radar_image_path` from T8a; a plain grid when it is NULL),
   draws on a `<canvas>`: you, the killer, the line of sight, the aim line from your yaw, other deaths (demo page) and circles with area ∝ deaths (Hotspots page).
   D10: one level at a time; a level switch (real buttons, so it works by keyboard) only when the map has a lower image; the demo page opens on the level of the victim's death.

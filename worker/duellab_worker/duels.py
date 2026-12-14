@@ -24,6 +24,7 @@ NOT_GUNFIRE = frozenset(
 SIDES = {TEAM_T: "T", TEAM_CT: "CT"}
 TICK_GAP = "tick_gap"
 PLAYER_MISSING = "player_missing"
+WEAPON_NAME_MAX_LENGTH = 32  # duels.victim_weapon and killer_weapon are VARCHAR(32)
 
 Row = Mapping[str, Any]
 
@@ -167,7 +168,7 @@ def _lost_duel(death: Row, ticks: TickIndex, fires: list[Row], hurts_by_victim: 
         victim_side=SIDES[int(death["user_team_num"])],
         death_position=_point(death, "user_"),
         killer_position=killer_position,
-        victim_weapon=str(ticks.get(tick - 1, victim).get("active_weapon_name") or ""),
+        victim_weapon=weapon_name(ticks.get(tick - 1, victim).get("active_weapon_name")),
         killer_weapon=_killer_weapon(death, ticks, tick, killer),
         contact=contact,
         speed_at_shot=_speed_at_shot(ticks, fires, victim, duel_start, tick),
@@ -177,10 +178,17 @@ def _lost_duel(death: Row, ticks: TickIndex, fires: list[Row], hurts_by_victim: 
     )
 
 
+def weapon_name(value: object) -> str:
+    return str(value or "")[:WEAPON_NAME_MAX_LENGTH]
+
+
 def _killer_weapon(death: Row, ticks: TickIndex, death_tick: int, killer: int) -> str:
     item = str(death["weapon"])
-    held = ticks.get(death_tick - 1, killer).get("active_weapon_name") if is_gunfire(item) else None
-    return str(held) if held else item
+    try:
+        held = ticks.get(death_tick - 1, killer).get("active_weapon_name") if is_gunfire(item) else None
+    except MissingTickData:
+        held = None
+    return weapon_name(held or item)
 
 
 def _skipped(death: Row, missing: MissingTickData) -> SkippedDuel:

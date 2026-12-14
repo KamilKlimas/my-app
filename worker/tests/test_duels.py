@@ -1,6 +1,15 @@
 import pytest
 
-from duellab_worker.duels import PLAYER_MISSING, TICK_GAP, SkippedDuel, TickIndex, is_gunfire, lookback_ticks, lost_duels
+from duellab_worker.duels import (
+    PLAYER_MISSING,
+    TICK_GAP,
+    WEAPON_NAME_MAX_LENGTH,
+    SkippedDuel,
+    TickIndex,
+    is_gunfire,
+    lookback_ticks,
+    lost_duels,
+)
 from duellab_worker.geometry import Point
 
 VICTIM = 76561198000000001
@@ -86,6 +95,35 @@ def test_killer_weapon_of_a_kill_without_gunfire_keeps_the_item_name(item):
 
 def test_killer_weapon_without_a_held_weapon_keeps_the_item_name():
     assert only_duel(tick_rows(killer_holds(None))).killer_weapon == "ak47"
+
+
+def test_killer_absent_on_the_tick_before_the_death_after_an_early_contact_keeps_the_duel_with_the_item_name():
+    def killer_left(tick, steam_id):
+        return tick == DEATH - 1 and steam_id == KILLER
+
+    duel = only_duel(tick_rows(seen_from(DEATH - 100), missing=killer_left))
+
+    assert (duel.contact.tick, duel.killer_weapon) == (DEATH - 100, "ak47")
+
+
+def test_weapon_names_up_to_the_column_length_are_stored_whole():
+    name = "W" * WEAPON_NAME_MAX_LENGTH
+    duel = only_duel(tick_rows(lambda tick, steam_id: {"active_weapon_name": name}))
+
+    assert (duel.victim_weapon, duel.killer_weapon) == (name, name)
+
+
+def test_overlong_held_weapon_names_are_cut_to_the_column_length():
+    name = "W" * (WEAPON_NAME_MAX_LENGTH + 40)
+    duel = only_duel(tick_rows(lambda tick, steam_id: {"active_weapon_name": name}))
+
+    assert (duel.victim_weapon, duel.killer_weapon) == (name[:WEAPON_NAME_MAX_LENGTH], name[:WEAPON_NAME_MAX_LENGTH])
+
+
+def test_overlong_item_name_used_when_the_killer_holds_nothing_is_cut_to_the_column_length():
+    item = "x" * (WEAPON_NAME_MAX_LENGTH + 40)
+
+    assert only_duel(tick_rows(killer_holds(None)), deaths=[death(weapon=item)]).killer_weapon == item[:WEAPON_NAME_MAX_LENGTH]
 
 
 def test_first_contact_is_the_first_tick_the_victim_sees_the_killer():

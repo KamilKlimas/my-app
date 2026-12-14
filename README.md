@@ -10,8 +10,9 @@ po laboratorium, bez frameworków PHP i CSS.
 
 Po etapie M3 (upload i worker) oraz M2 (konta) działają rejestracja, logowanie i wylogowanie na danych z bazy, sesja (regenerowane id, ciasteczko
 `HttpOnly`, `SameSite=Lax`), role USER i ADMIN, CSRF na każdym POST i tłumaczenia PL/EN. Każda trasa ma poziom dostępu
-(akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z demami, hotspotami,
+(akapit „Dostęp” pod tabelą tras), a nagłówek pokazuje zalogowane konto (nazwa i rola z bazy). Strony z
 treningami i panelem admina nadal renderują **dane przykładowe** zdefiniowane w kontrolerach: ich tabele powstaną w kolejnych etapach.
+Strona hotspotów liczy miejsca śmierci z widoku `v_death_hotspots` dla map zalogowanego użytkownika (filtry: mapa, okres, problem, strona; radar jest jeszcze zaślepką).
 Lista „Moje dema” i strona dema czytają dema zalogowanego użytkownika z tabeli `demos` (id cudzego dema → 404). Lista jest posortowana od najnowszego uploadu. Statystyki (ze wszystkich gotowych dem, niezależnie od filtrów), kolumny „wynik” i „przegrane pojedynki” oraz filtr `?outcome=` liczą się z danych śledzonego gracza (`demo_players`, `duels`). Baza ma schemat (`users`, `maps`, `demos`) i dane demo.
 
 Wgrane demo przechodzi `pending → processing → ready | failed`. Osobny kontener `worker` (Python, `demoparser2`) co 3 s bierze z bazy najstarsze demo `pending`
@@ -51,7 +52,7 @@ zmianie `docker/php/Dockerfile` trzeba przebudować obraz: `docker compose up --
 | `POST /demos`      | `DemoController::upload`       | upload formularzem (bez JS): sukces → 303 na `/demos?uploaded=1`, błąd walidacji → 422 z komunikatem, ciało większe niż `post_max_size` → 413 |
 | `/demos/{id}`      | `DemoController::show`         | przegrane pojedynki śledzonego gracza z diagnozą i progiem, rundy, wynik, czas meczu, „powtarza się N×”; `?duel=<id>` wybiera pojedynek (nie cyfry → 400, cudzy → 404); cudze, nieistniejące lub niegotowe id → 404 |
 | `POST /demos/{id}/player` | `DemoController::choosePlayer` | „Którym graczem jesteś?” dla jednego dema (gdy Steam ID z konta nie pasuje albo go brak): sukces → 303 na `/demos/{id}`, zły Steam ID → 400, gracz spoza dema albo cudze demo → 404 |
-| `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa    |
+| `/hotspots`        | `HotspotController::index`     | miejsca na mapie, w których gracz przegrywa (`?map=&days=7\|30\|90\|all&issue=<kod>&side=both\|ct\|t`; nieznana wartość → domyślna, tablica → 400) |
 | `/training`        | `TrainingController::index`    | zestawy treningowe                             |
 | `/admin`           | `AdminController::index`       | panel administratora                           |
 | `POST /api/demos` | `Api\DemoUploadController::create` | upload dla JS (`fetch`): 202 `{id, status}` albo 422 z kodem błędu; gość → 401 JSON |

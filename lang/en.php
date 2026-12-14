@@ -103,9 +103,6 @@ return [
     'common.date' => '{at, date, ::MMMd}',
     'common.date_time' => '{at, date, ::MMMdHHmm}',
 
-    'issue.moving' => 'Shooting while moving',
-    'issue.crosshair' => 'Crosshair placement',
-    'issue.position' => 'Not visible (positioning)',
     'issue.flashed' => 'Flashed',
     'issue.crosshair_off' => 'Crosshair off target',
     'issue.moving_shot' => 'Shooting while moving',
@@ -260,6 +257,13 @@ return [
     'hotspots.train' => 'Train',
     'hotspots.showing' => 'Showing {shown} of {total, plural, one {# location} other {# locations}}',
     'hotspots.causes' => 'Why you lose them',
+    'hotspots.spot' => 'Zone ({x}, {y}){level, select, 1 {, lower level} other {}}',
+    'hotspots.deaths' => '{count, plural, one {# death} other {# deaths}}',
+    'hotspots.issue_none' => 'No diagnosis',
+    'hotspots.causes_note' => 'Shares of all lost duels on this map, side and period; the issue filter does not apply here, and duels without a diagnosis count in the whole.',
+    'hotspots.empty.no_demos' => 'No processed demos yet, so there are no hotspots to show.',
+    'hotspots.empty.upload' => 'Upload a demo',
+    'hotspots.empty.no_duels' => 'No lost duels match these filters.',
 
     'training.heading' => 'Training set: {map}, last match',
     'training.lead' => 'Each scenario puts you back where you stood, aiming where you aimed, with a bot where your killer was. Fix the angle, then play the next one.',

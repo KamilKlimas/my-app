@@ -331,7 +331,7 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** green; `docker compose exec -T db psql` queries return the same numbers as the service on the seed.
 
 ### T16. `HotspotRepository`, `HotspotFilter`, `HotspotService`
-- [x] Done 2026-12-10 (`d63c95c`): decided with the owner: default period is all time (the seed is 64 days old), default map is the user's first map by name (an unknown one falls back to it, no map → empty report),
+- [x] Done 2026-12-10 (`d63c95c`): decided with the owner: default period is all time (the seed is 64 days old), default map is the user's first map by name (an unknown one falls back to it, no map → empty report; changed in T20: first by name among maps with a tracked death),
   calibration comes from a new `MapRepository::findByName()` (`Map` also carries the image paths and the level limit for T21), one query returns every (cell, level) and the service takes the first `TABLE_LIMIT` (10) for the table,
   so `countSpots` and `LIMIT` are gone and the radar gets all spots; the cause meters ignore the issue filter (`causeCounts()` has no issue parameter) and count undiagnosed deaths in the whole; the main issue is `mode()` (tie: first code by name, revisited in T24);
   `HotspotFilter` lives in `Service/` and the repository takes plain `?int $days, ?DiagnosisCode, ?Side`, so `Repository` does not import a service class. `HotspotGrid::CELL_SIZE` (D7) now exists.
@@ -406,9 +406,17 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 - **Done when:** the cards equal the SQL; the filter still falls back to `all` on bad values.
 
 ### T20. `/hotspots` with real data
-- [ ] `HotspotController::index` uses `HotspotService`; issue options are `DiagnosisCode` values (the mock keys `crosshair`, `moving`, `position` are replaced, `issue.*` keys updated in both lang files; decide whether `slow_reaction` and `crossfire` get options).
+- [x] Done 2026-12-14: decided with the owner: issue options are `all` plus all six `DiagnosisCode` values (`issue.<code>`; the mock keys `issue.moving`, `issue.crosshair`, `issue.position` deleted), side `both|ct|t`, period 7/30/90/all (default all),
+  map options are `DemoService::mapNamesFor()`; the filter turns back into query values through the new `HotspotFilter::queryValues()` (one home for `all`/`both`/`ct`/`t`). Spot label `hotspots.spot` ("Zone (cx, cy)", ", lower level" for level 1) in the table and in the radar's fallback list
+  (every spot, with `data-x`/`data-y` fractions and `data-level`); a spot without a diagnosis says `hotspots.issue_none`; "Train" is a disabled button; the meters get a note that they ignore the issue filter. Empty states: no map → `hotspots.empty.no_demos` with a link to `/demos`, no duels → `hotspots.empty.no_duels`.
+  Checks: nightowl de_mirage 10 deaths in 4 spots (4/3/2/1), CT 5 and T 5, `crosshair_off` 3, 30 days empty, 90 days 10, de_inferno 7; CT meters 40/20/20 %; admin de_nuke (2, −3) twice, once "lower level"; all equal a hand-written `GROUP BY` on `v_death_hotspots`.
+  nightowl `?map=de_nuke` and admin `?map=de_mirage` fall back to their own first map; `?map[]=x` and `?issue[]=x` 400; `map=xx&days=14&issue=zzz&side=CT` falls back to the defaults; guest 303. PHPUnit 390 green before the default-map change.
+  Default map changed (owner, 2026-12-14): the first map by name among maps with at least one tracked death (`HotspotRepository::firstMapWithDeaths()`, one `LIMIT 1` query on `v_death_hotspots`, `user_id` in SQL), else the first owned map; the dropdown still lists every owned map.
+  An unknown `?map=` falls back to that default. Checked: nightowl opens on de_inferno (not de_dust2, where she is not tracked), admin on de_nuke, equal to `min(name)` per user in psql; PHPUnit 396 green.
+  Not checked: 360/768/1440 px, keyboard, English texts in the browser, the no-demos state with a real account.
+- [x] `HotspotController::index` uses `HotspotService`; issue options are `DiagnosisCode` values (the mock keys `crosshair`, `moving`, `position` are replaced, `issue.*` keys updated in both lang files; decide whether `slow_reaction` and `crossfire` get options).
   The map list is the user's maps (`DemoService::mapNamesFor`), not a constant.
-- [ ] Empty state for a filter with no duels. "Train" link per spot stays disabled until M5.
+- [x] Empty state for a filter with no duels. "Train" link per spot stays disabled until M5.
 - **Done when:** each filter changes the numbers; the page shows only the logged-in user's data; the caption that names `v_death_hotspots` is true.
 
 ### T21. JSON API for the radar  (D6; skill `add-route`; new routes are **[ASK]**)

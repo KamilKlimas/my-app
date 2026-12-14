@@ -31,6 +31,8 @@ use App\I18n\Locale;
 use App\I18n\Translator;
 use App\Repository\PdoDemoRepository;
 use App\Repository\PdoDuelRepository;
+use App\Repository\PdoHotspotRepository;
+use App\Repository\PdoMapRepository;
 use App\Repository\PdoPatternRepository;
 use App\Repository\PdoUserRepository;
 use App\Routing;
@@ -39,6 +41,7 @@ use App\Service\AuthService;
 use App\Service\DemoService;
 use App\Service\DemoUploadService;
 use App\Service\DuelService;
+use App\Service\HotspotService;
 use App\Service\LocalDemoStorage;
 use App\View\View;
 
@@ -92,7 +95,13 @@ try {
         $uploadService,
         $duelService,
     );
-    $hotspotController = fn (): HotspotController => new HotspotController($view, $currentUser);
+    $hotspotService = new HotspotService(new PdoHotspotRepository($database), new PdoMapRepository($database));
+    $hotspotController = fn (): HotspotController => new HotspotController(
+        $view,
+        $currentUser,
+        $demoService,
+        $hotspotService,
+    );
     $trainingController = fn (): TrainingController => new TrainingController($view, $currentUser);
     $demoStatusController = fn (): DemoStatusController => new DemoStatusController($currentUser, $demoService, $json);
     $demoUploadController = fn (): DemoUploadController => new DemoUploadController($currentUser, $uploadService, $json);

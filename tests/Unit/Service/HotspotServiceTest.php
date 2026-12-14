@@ -135,4 +135,18 @@ final class HotspotServiceTest extends TestCase
     {
         return new Hotspot($cellX, $cellY, $level, $deaths, 1, DiagnosisCode::CrosshairOff, $mainIssueDeaths);
     }
+
+    public function testFirstMapWithDeathsComesFromTheUsersOwnRows(): void
+    {
+        $this->hotspots->setFirstMapWithDeaths(self::USER, 'de_mirage');
+
+        $this->assertSame('de_mirage', $this->service->firstMapWithDeathsFor(self::USER));
+    }
+
+    public function testUserWithoutDeathsHasNoFirstMapWithDeaths(): void
+    {
+        $this->hotspots->setFirstMapWithDeaths(self::USER, 'de_mirage');
+
+        $this->assertNull($this->service->firstMapWithDeathsFor(self::OTHER_USER));
+    }
 }

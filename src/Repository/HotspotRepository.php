@@ -15,4 +15,7 @@ interface HotspotRepository
 
     /** @return list<array{code: ?string, deaths: int}> deaths per primary diagnosis (null = none), most frequent first */
     public function causeCounts(int $userId, int $mapId, ?int $days, ?Side $side): array;
+
+    /** The user's first map by name with at least one tracked death, or null */
+    public function firstMapWithDeaths(int $userId): ?string;
 }

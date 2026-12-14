@@ -6,84 +6,85 @@ namespace App\Controller;
 
 use App\Http\CurrentUser;
 use App\Http\Query;
+use App\Model\DiagnosisCode;
+use App\Model\User;
+use App\Service\DemoService;
+use App\Service\HotspotFilter;
+use App\Service\HotspotService;
 use App\View\View;
 
 final class HotspotController extends AppController
 {
-    private const OPTIONS = [
-        'map' => [
-            'label' => 'common.map',
-            'options' => ['de_mirage' => null, 'de_inferno' => null, 'de_ancient' => null, 'de_nuke' => null, 'de_anubis' => null],
-        ],
-        'days' => [
-            'label' => 'hotspots.filter.period',
-            'options' => [
-                '7' => 'hotspots.period.7',
-                '30' => 'hotspots.period.30',
-                '90' => 'hotspots.period.90',
-                'all' => 'hotspots.period.all',
-            ],
-        ],
-        'issue' => [
-            'label' => 'hotspots.filter.issue',
-            'options' => [
-                'all' => 'hotspots.filter.issue.all',
-                'crosshair' => 'issue.crosshair',
-                'moving' => 'issue.moving',
-                'position' => 'issue.position',
-                'flashed' => 'issue.flashed',
-            ],
-        ],
-        'side' => [
-            'label' => 'hotspots.filter.side',
-            'options' => ['both' => 'hotspots.filter.side.both', 'ct' => 'hotspots.filter.side.ct', 't' => 'hotspots.filter.side.t'],
-        ],
-    ];
-
-    private const DEFAULTS = ['map' => 'de_mirage', 'days' => '30', 'issue' => 'all', 'side' => 'both'];
-
     public function __construct(
         private readonly View $view,
         private readonly CurrentUser $currentUser,
+        private readonly DemoService $demoService,
+        private readonly HotspotService $hotspotService,
     ) {
     }
 
     public function index(): void
     {
-        $query = new Query($_GET);
-        $filters = [];
-        $selected = [];
-
-        foreach (self::OPTIONS as $name => $filter) {
-            $value = $query->string($name, self::DEFAULTS[$name]);
-            $value = array_key_exists($value, $filter['options']) ? $value : self::DEFAULTS[$name];
-
-            $selected[$name] = $value;
-            $filters[$name] = $filter + ['selected' => $value];
-        }
+        $user = $this->user();
+        $mapNames = $this->demoService->mapNamesFor($user->id);
+        $filter = HotspotFilter::fromQuery(
+            new Query($_GET),
+            $mapNames,
+            $this->hotspotService->firstMapWithDeathsFor($user->id),
+        );
+        $selected = $filter->queryValues();
+        $report = $this->hotspotService->reportFor($user->id, $filter);
 
         $this->view->render('hotspots', [
             'pageTitle' => 'hotspots.title',
             'activeNav' => 'hotspots',
-            'user' => $this->currentUser->user(),
-            'filters' => $filters,
+            'user' => $user,
+            'filters' => $this->filters($mapNames, $selected),
             'query' => http_build_query($selected),
-            'mapName' => $selected['map'],
-            'periodKey' => self::OPTIONS['days']['options'][$selected['days']],
-            'totalDeaths' => 41,
-            'spots' => [
-                ['from' => 'A Ramp', 'to' => 'A Site', 'deaths' => 7, 'issue' => 'moving', 'issueShare' => 57, 'trainable' => true, 'x' => 78, 'y' => 74],
-                ['from' => 'Top Mid', 'to' => 'Window', 'deaths' => 4, 'issue' => 'crosshair', 'issueShare' => 75, 'trainable' => true, 'x' => 52, 'y' => 48],
-                ['from' => 'B Apartments', 'to' => 'B Site', 'deaths' => 3, 'issue' => 'crosshair', 'issueShare' => 67, 'trainable' => true, 'x' => 18, 'y' => 28],
-                ['from' => 'Connector', 'to' => 'CT Spawn', 'deaths' => 2, 'issue' => 'flashed', 'issueShare' => 100, 'trainable' => false, 'x' => 40, 'y' => 62],
-            ],
-            'spotsTotal' => 12,
-            'causes' => [
-                ['id' => 'crosshair', 'share' => 38],
-                ['id' => 'moving', 'share' => 31],
-                ['id' => 'position', 'share' => 19],
-                ['id' => 'flashed', 'share' => 12],
-            ],
+            'mapName' => $report['map']?->name,
+            'periodKey' => 'hotspots.period.' . $selected['days'],
+            'totalDeaths' => $report['totalDeaths'],
+            'spots' => $report['spots'],
+            'topSpots' => $report['top'],
+            'causes' => $report['causes'],
         ]);
+    }
+
+    private function user(): User
+    {
+        return $this->currentUser->user() ?? throw new \LogicException('HotspotController requires a logged-in user');
+    }
+
+    /**
+     * @param list<string> $mapNames
+     * @param array{map: string, days: string, issue: string, side: string} $selected
+     * @return array<string, array{label: string, options: array<string, ?string>, selected: string}>
+     */
+    private function filters(array $mapNames, array $selected): array
+    {
+        $options = [
+            'map' => array_fill_keys($mapNames, null),
+            'days' => [],
+            'issue' => [HotspotFilter::ALL => 'hotspots.filter.issue.all'],
+            'side' => [HotspotFilter::BOTH_SIDES => 'hotspots.filter.side.both'],
+        ];
+
+        foreach ([...HotspotFilter::PERIODS, HotspotFilter::ALL] as $days) {
+            $options['days'][$days] = 'hotspots.period.' . $days;
+        }
+        foreach (DiagnosisCode::cases() as $code) {
+            $options['issue'][$code->value] = 'issue.' . $code->value;
+        }
+        foreach (array_keys(HotspotFilter::SIDES) as $side) {
+            $options['side'][$side] = 'hotspots.filter.side.' . $side;
+        }
+
+        $labels = ['map' => 'common.map', 'days' => 'hotspots.filter.period', 'issue' => 'hotspots.filter.issue', 'side' => 'hotspots.filter.side'];
+        $filters = [];
+        foreach ($labels as $name => $label) {
+            $filters[$name] = ['label' => $label, 'options' => $options[$name], 'selected' => $selected[$name]];
+        }
+
+        return $filters;
     }
 }

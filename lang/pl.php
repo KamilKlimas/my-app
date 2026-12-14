@@ -103,9 +103,6 @@ return [
     'common.date' => '{at, date, ::MMMd}',
     'common.date_time' => '{at, date, ::MMMdHHmm}',
 
-    'issue.moving' => 'Strzał w ruchu',
-    'issue.crosshair' => 'Ustawienie celownika',
-    'issue.position' => 'Niewidoczny (pozycja)',
     'issue.flashed' => 'Oślepiony',
     'issue.crosshair_off' => 'Celownik obok celu',
     'issue.moving_shot' => 'Strzał w ruchu',
@@ -260,6 +257,13 @@ return [
     'hotspots.train' => 'Trenuj',
     'hotspots.showing' => 'Pokazano {shown} z {total, plural, one {# miejsca} other {# miejsc}}',
     'hotspots.causes' => 'Dlaczego je przegrywasz',
+    'hotspots.spot' => 'Strefa ({x}, {y}){level, select, 1 {, niższy poziom} other {}}',
+    'hotspots.deaths' => '{count, plural, one {# śmierć} few {# śmierci} many {# śmierci} other {# śmierci}}',
+    'hotspots.issue_none' => 'Brak diagnozy',
+    'hotspots.causes_note' => 'Udział wśród wszystkich przegranych pojedynków na tej mapie, stronie i w tym okresie; filtr problemu tu nie działa, a pojedynki bez diagnozy liczą się do całości.',
+    'hotspots.empty.no_demos' => 'Nie masz jeszcze przetworzonych dem, więc nie ma czego pokazać.',
+    'hotspots.empty.upload' => 'Wgraj demo',
+    'hotspots.empty.no_duels' => 'Żaden przegrany pojedynek nie pasuje do tych filtrów.',
 
     'training.heading' => 'Zestaw treningowy: {map}, ostatni mecz',
     'training.lead' => 'Każdy scenariusz stawia Cię tam, gdzie stałeś, z celownikiem tam, gdzie celowałeś, a bota tam, gdzie był Twój zabójca. Popraw kąt i graj następny.',

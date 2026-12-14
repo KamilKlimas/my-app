@@ -82,4 +82,43 @@ final class HotspotFilterTest extends TestCase
 
         HotspotFilter::fromQuery(new Query([$name => ['x']]), self::OWNED);
     }
+
+    public function testQueryValuesOfDefaultFilterUseAllAndBoth(): void
+    {
+        $filter = new HotspotFilter('de_inferno', null, null, null);
+
+        $this->assertSame(['map' => 'de_inferno', 'days' => 'all', 'issue' => 'all', 'side' => 'both'], $filter->queryValues());
+    }
+
+    public function testQueryValuesRoundTripThroughFromQuery(): void
+    {
+        $values = ['map' => 'de_mirage', 'days' => '90', 'issue' => 'crossfire', 'side' => 'ct'];
+
+        $this->assertSame($values, HotspotFilter::fromQuery(new Query($values), self::OWNED)->queryValues());
+    }
+
+    public function testQueryValuesOfFilterWithoutMapGiveEmptyMap(): void
+    {
+        $this->assertSame('', HotspotFilter::fromQuery(new Query([]), [])->queryValues()['map']);
+    }
+
+    public function testEmptyQueryPrefersTheMapWithDeaths(): void
+    {
+        $this->assertSame('de_mirage', HotspotFilter::fromQuery(new Query([]), self::OWNED, 'de_mirage')->map);
+    }
+
+    public function testUnknownMapFallsBackToThePreferredMap(): void
+    {
+        $this->assertSame('de_mirage', HotspotFilter::fromQuery(new Query(['map' => 'de_nuke']), self::OWNED, 'de_mirage')->map);
+    }
+
+    public function testExplicitOwnedMapWinsOverThePreferredMap(): void
+    {
+        $this->assertSame('de_inferno', HotspotFilter::fromQuery(new Query(['map' => 'de_inferno']), self::OWNED, 'de_mirage')->map);
+    }
+
+    public function testPreferredMapTheUserDoesNotOwnFallsBackToFirstOwnedMap(): void
+    {
+        $this->assertSame('de_inferno', HotspotFilter::fromQuery(new Query([]), self::OWNED, 'de_nuke')->map);
+    }
 }

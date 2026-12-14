@@ -53,6 +53,18 @@ final class PdoHotspotRepository implements HotspotRepository
         );
     }
 
+    public function firstMapWithDeaths(int $userId): ?string
+    {
+        $statement = $this->database->prepare(
+            'SELECT m.name FROM v_death_hotspots h JOIN maps m ON m.id = h.map_id'
+            . ' WHERE h.user_id = :user_id ORDER BY m.name LIMIT 1',
+        );
+        $statement->execute(['user_id' => $userId]);
+        $name = $statement->fetchColumn();
+
+        return $name === false ? null : (string) $name;
+    }
+
     /** @return array{string, array<string, int|string>} SQL fragments are fixed here; values only travel as parameters */
     private function where(int $userId, int $mapId, ?int $days, ?DiagnosisCode $issue, ?Side $side): array
     {

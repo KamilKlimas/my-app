@@ -17,6 +17,9 @@ final class InMemoryHotspotRepository implements HotspotRepository
     /** @var array<string, list<array{code: ?string, deaths: int}>> */
     private array $causes = [];
 
+    /** @var array<int, string> */
+    private array $firstMaps = [];
+
     /** @var list<array{days: ?int, issue: ?DiagnosisCode, side: ?Side}> */
     public array $spotQueries = [];
 
@@ -42,5 +45,15 @@ final class InMemoryHotspotRepository implements HotspotRepository
     public function causeCounts(int $userId, int $mapId, ?int $days, ?Side $side): array
     {
         return $this->causes[$userId . ':' . $mapId] ?? [];
+    }
+
+    public function setFirstMapWithDeaths(int $userId, string $mapName): void
+    {
+        $this->firstMaps[$userId] = $mapName;
+    }
+
+    public function firstMapWithDeaths(int $userId): ?string
+    {
+        return $this->firstMaps[$userId] ?? null;
     }
 }

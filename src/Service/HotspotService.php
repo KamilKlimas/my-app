@@ -20,6 +20,11 @@ final class HotspotService
     ) {
     }
 
+    public function firstMapWithDeathsFor(int $userId): ?string
+    {
+        return $this->hotspots->firstMapWithDeaths($userId);
+    }
+
     /**
      * spots: every spot (the radar), top: the first TABLE_LIMIT (the table); causes ignore the issue filter.
      *

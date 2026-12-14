@@ -357,20 +357,32 @@ Interfaces in `src/Repository/`, `Pdo…Repository` next to them, in-memory twin
 ## Phase 5: pages  (skill: `add-route`; register services and controllers in `public/index.php`)
 
 ### T18. `/demos/{id}` with real duels
-- [ ] Replace the mock block in `DemoController::renderDemo` with `DuelService`. Missing, foreign or non-`ready` demo stays 404.
-- [ ] Normal case: the account has a Steam ID that is among the demo's players, the duels simply appear, nobody picks anything.
+- [x] Done 2026-12-10 in four commits (`9df3221` duels, `538ac17` header, `2278d06` repeats, `3bf477c` player form); decided with the owner:
+  each diagnosis is one key per code (`diagnosis.<code>`, value and limit only for codes with a threshold; the `unit` column does not reach the text), the match duration is whole minutes (`demo.duration`),
+  the score is the tracked player's, read through `v_tracked_players` (`DemoRepository::trackedPlayerFor()`, so PHP never repeats the COALESCE; T19 reuses it), "repeats" shows from `DuelService::MIN_REPEATS` (2) in a new key `demo.repeats`
+  ("… up to this upload"; `tag.repeats` stays for the `/training` mock), `?duel=` is read by `Query::optionalInt()`. The "Which player are you?" form shows for both `NoSteamId` (plus a link to `/account`) and `NotInDemo`, and disappears once a player is tracked.
+  Dropped from the mock: positions line (no callouts yet), verdict, game mode, "parsed in", "time left"; the training-set button is disabled until M5. Killer weapon stays the raw item name (`ak47`), see the new item below.
+  curl: own 200, `abc`/foreign/failed/unknown 404, `?duel=abc` 400, foreign `?duel=` 404, counts and repeats equal psql; POST player: no token 403, bad id 400, player not in demo / foreign / failed 404, valid 303. PHPUnit 376 green.
+  Not checked by the agent: 360/768/1440 px and keyboard; the player section has no styles yet.
+- [ ] Show the killer weapon as a display name (`ak47` → `AK-47`), in the worker (preferred, one source) or a PHP map; today the line reads "AK-47 vs ak47" (D11).
+- [x] Replace the mock block in `DemoController::renderDemo` with `DuelService`. Missing, foreign or non-`ready` demo stays 404.
+- [x] Normal case: the account has a Steam ID that is among the demo's players, the duels simply appear, nobody picks anything.
   No Steam ID on the account → the banner from T5b. Steam ID set but not in this demo (a friend's demo, an old account) → a short explanation and the fallback form "Which player are you?"
   (`POST /demos/{id}/player`, CSRF field partial, `Access::User`, 303 back; malformed id → 400, a player not in this demo → 404, another user's demo → 404), which sets only the override for this demo.
-- [ ] The selected duel moves from `?round=` to `?duel=` (digits; non-numeric → 400; unknown id or one from another demo → 404). Tags show the diagnosis with its measured value **next to the threshold**
+- [x] The selected duel moves from `?round=` to `?duel=` (digits; non-numeric → 400; unknown id or one from another demo → 404). Tags show the diagnosis with its measured value **next to the threshold**
   ("14° (limit 8°)"), built from `DuelDiagnosis` and the lang keys; non-trainable duels are listed but disabled with the reason (existing keys).
-- [ ] "Repeats N×" from `PatternRepository::repeatsForDemo()` (T17), shown only when N ≥ 2; `days` in `tag.repeats` is `PatternRepository::WINDOW_DAYS`, and the text should say the window ends at this demo's upload, not today.
+- [x] "Repeats N×" from `PatternRepository::repeatsForDemo()` (T17), shown only when N ≥ 2; `days` in `tag.repeats` is `PatternRepository::WINDOW_DAYS`, and the text should say the window ends at this demo's upload, not today.
   Register `PdoPatternRepository` in `public/index.php` and add `InMemoryPatternRepository` with the service that uses it.
-- [ ] Remove the mock `match`, `verdict`, `metrics` constants per D8: the header line shows rounds, score and **match duration** (`demos.duration_seconds`, formatted with the ICU number/duration the translator already offers or a small helper),
+- [x] Remove the mock `match`, `verdict`, `metrics` constants per D8: the header line shows rounds, score and **match duration** (`demos.duration_seconds`, formatted with the ICU number/duration the translator already offers or a small helper),
   no game mode and no "parsed in". Delete the lang keys only the dropped fields used, in both files; every new text is a key in both lang files.
 - **Done when (curl with a session cookie):** own demo 200; `/demos/abc` 404; someone else's 404; processing/failed 404; `?duel=abc` 400; `?duel=<foreign id>` 404; counts equal `SELECT count(*)`.
 
 ### T18a. Expert panel: skipped duels  (optional, after T18)
-- [ ] A collapsed panel on `/demos/{id}` (`<details>`, so it stays out of the way) listing `skipped_duels` of the tracked player: round, reason (`skipped.reason.<code>` in both lang files) and the missing tick,
+- [x] Done 2026-12-10 (`ea0c1a3`): one query, `DuelRepository::skippedForDemo()`, returns every player's skipped duels of the demo with a `tracked` flag (`COALESCE(victim = tp.steam_id, false)`),
+  joined to `v_tracked_players`, so ownership, `ready` and "who is me" keep their one home; the controller splits own list and total. `SkippedDuel` model, `SkipReason` enum (like `DiagnosisCode`).
+  The panel shows only when the demo has at least one skipped duel; the tick is printed without grouping (`::group-off`). Seed: 3 rows on nightowl's de_mirage (2 own, 1 teammate).
+  curl: `/demos/1` 200 with the panel (3 total, 2 listed), `/demos/2` 200 without, foreign 404. PHPUnit 378 green. Not checked by the agent: keyboard, 360/768/1440 px, English, the "none yours" case; no styles.
+- [x] A collapsed panel on `/demos/{id}` (`<details>`, so it stays out of the way) listing `skipped_duels` of the tracked player: round, reason (`skipped.reason.<code>` in both lang files) and the missing tick,
   plus a count of skipped duels of all players. Read through the duel repository with the same ownership condition. Owner's wish (2026-12-10): hidden from a casual user, there for the curious one.
 
 ### T19. `/demos` stats and outcome filter

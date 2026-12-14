@@ -341,3 +341,8 @@
   flex: 1 1 20rem;
   color: var(--color-muted);
 }
+
+/* A long URL or query string has no break points, so at 360 px it would scroll the page sideways. */
+.code-wrap {
+  overflow-wrap: anywhere;
+}

@@ -18,7 +18,7 @@ use App\Model\DemoStatus;
                 &mdash;
             <?php endif; ?>
         </td>
-        <td data-label="<?= $e($t('demos.column.score')) ?>"><?= $trackedPlayer !== null ? (int) $trackedPlayer->scoreOwn . ':' . (int) $trackedPlayer->scoreEnemy : '&mdash;' ?></td>
+        <td data-label="<?= $e($t('demos.column.score')) ?>"><?= $trackedPlayer !== null ? $e($t('common.score', ['own' => $trackedPlayer->scoreOwn, 'enemy' => $trackedPlayer->scoreEnemy])) : '&mdash;' ?></td>
         <td class="table__lost" data-label="<?= $e($t('demos.column.lost')) ?>"><?= $lostDuels !== null ? (int) $lostDuels : '&mdash;' ?></td>
         <td data-label="<?= $e($t('common.status')) ?>" data-cell="status">
             <?php if ($status === DemoStatus::Ready): ?>

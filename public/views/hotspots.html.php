@@ -26,7 +26,7 @@
                     <?php endforeach; ?>
                     <button type="submit"><?= $e($t('hotspots.apply')) ?></button>
                 </form>
-                <p><code>/hotspots?<?= $e($query) ?></code></p>
+                <p><code class="code-wrap">/hotspots?<?= $e($query) ?></code></p>
             </section>
 
             <?php if ($totalDeaths === 0): ?>
@@ -36,12 +36,12 @@
                     <h2 id="radar-heading">
                         <?= $e($t('hotspots.radar.heading', ['map' => $mapName, 'count' => (int) $totalDeaths, 'period' => $t($periodKey)])) ?>
                     </h2>
-                    <p><?= $e($t('hotspots.radar.legend')) ?></p>
 
                     <figure class="radar" data-radar="hotspots" hidden>
                         <?php $radarLabel = $t('hotspots.radar.label', ['map' => $mapName]); ?>
                         <?php require __DIR__ . '/partials/radar.html.php'; ?>
                         <figcaption class="radar__caption">
+                            <p><?= $e($t('hotspots.radar.legend')) ?></p>
                             <p><?= $e($t('hotspots.radar.colour')) ?></p>
                             <ul class="radar__legend">
                                 <?php foreach (\App\Model\DiagnosisCode::cases() as $code): ?>
@@ -55,11 +55,11 @@
                     <h3><?= $e($t('hotspots.spots')) ?></h3>
                     <ol>
                         <?php foreach ($spots as $spot): ?>
-                            <li>
-                                <?= $e($t('hotspots.spot', ['x' => $spot['cellX'], 'y' => $spot['cellY'], 'level' => $spot['level']])) ?>:
-                                <?= $e($t('hotspots.deaths', ['count' => $spot['deaths']])) ?>
-                                &middot; <?= $e($spot['issue'] === null ? $t('hotspots.issue_none') : $t('issue.' . $spot['issue']->value)) ?>
-                            </li>
+                            <li><?= $e($t('hotspots.spot_summary', [
+                                'spot' => $t('hotspots.spot', ['x' => $spot['cellX'], 'y' => $spot['cellY'], 'level' => $spot['level']]),
+                                'deaths' => $t('hotspots.deaths', ['count' => $spot['deaths']]),
+                                'issue' => $spot['issue'] === null ? $t('hotspots.issue_none') : $t('issue.' . $spot['issue']->value),
+                            ])) ?></li>
                         <?php endforeach; ?>
                     </ol>
                     <p><small><?= $e($t('hotspots.source')) ?> <code>v_death_hotspots</code></small></p>

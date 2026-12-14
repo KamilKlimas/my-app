@@ -36,7 +36,7 @@ assert($demo->mapName !== null);
                     &middot; <?= $e($t('demo.rounds', ['count' => $demo->roundsPlayed])) ?>
                 <?php endif; ?>
                 <?php if ($trackedPlayer !== null): ?>
-                    &middot; <?= $e($t('demo.score', ['own' => $trackedPlayer->scoreOwn, 'enemy' => $trackedPlayer->scoreEnemy])) ?>
+                    &middot; <?= $e($t('demo.score', ['score' => $t('common.score', ['own' => $trackedPlayer->scoreOwn, 'enemy' => $trackedPlayer->scoreEnemy])])) ?>
                 <?php endif; ?>
                 <?php if ($durationMinutes !== null): ?>
                     &middot; <?= $e($t('demo.duration', ['minutes' => $durationMinutes])) ?>
@@ -81,11 +81,11 @@ assert($demo->mapName !== null);
         <?php endif; ?>
 
         <?php if ($selectedDuel !== null): ?>
-            <section class="duel-radar" aria-labelledby="radar-heading">
+            <section class="duel-radar" aria-labelledby="radar-heading" data-radar="duel" data-duel-id="<?= (int) $selectedDuel->id ?>" hidden>
                 <h2 id="radar-heading" data-radar-title><?= $e($t('demo.round_heading', ['round' => $selectedDuel->roundNumber])) ?></h2>
-                <p data-radar-weapons><?= $e($selectedDuel->victimWeapon) ?> vs <?= $e($selectedDuel->killerWeapon) ?><?php if ($selectedDuel->deathLevel === 1): ?> &middot; <?= $e($t('demo.level_lower')) ?><?php endif; ?></p>
+                <p data-radar-weapons><?= $e($t('demo.weapons', ['victim' => $selectedDuel->victimWeapon, 'killer' => $selectedDuel->killerWeapon])) ?><?php if ($selectedDuel->deathLevel === 1): ?> &middot; <?= $e($t('demo.level_lower')) ?><?php endif; ?></p>
 
-                <figure class="radar" data-radar="duel" data-duel-id="<?= (int) $selectedDuel->id ?>" hidden>
+                <figure class="radar">
                     <?php $radarLabel = $t('demo.radar.label', ['map' => $demo->mapName]); ?>
                     <?php require __DIR__ . '/partials/radar.html.php'; ?>
                     <figcaption class="radar__caption">
@@ -115,13 +115,15 @@ assert($demo->mapName !== null);
                     <?php require __DIR__ . '/partials/csrf-field.html.php'; ?>
                     <ol>
                         <?php foreach ($duels as $duel): ?>
-                            <li data-duel="<?= (int) $duel->id ?>"<?= $duel->id === $selectedDuel?->id ? ' aria-current="true"' : '' ?>>
+                            <?php $weapons = $t('demo.weapons', ['victim' => $duel->victimWeapon, 'killer' => $duel->killerWeapon]); ?>
+                            <li class="duel-item" data-duel="<?= (int) $duel->id ?>"<?= $duel->id === $selectedDuel?->id ? ' aria-current="true"' : '' ?>
+                                data-radar-announcement="<?= $e($t('demo.radar.shown', ['round' => $duel->roundNumber, 'weapons' => $weapons])) ?>">
                                 <article>
                                     <header>
                                         <h3>
                                             <a href="/demos/<?= (int) $demo->id ?>?duel=<?= (int) $duel->id ?>" data-duel-link="<?= (int) $duel->id ?>"><?= $e($t('demo.round_heading', ['round' => $duel->roundNumber])) ?></a>
                                         </h3>
-                                        <p data-duel-weapons><?= $e($duel->victimWeapon) ?> vs <?= $e($duel->killerWeapon) ?><?php if ($duel->deathLevel === 1): ?> &middot; <?= $e($t('demo.level_lower')) ?><?php endif; ?></p>
+                                        <p data-duel-weapons><?= $e($weapons) ?><?php if ($duel->deathLevel === 1): ?> &middot; <?= $e($t('demo.level_lower')) ?><?php endif; ?></p>
                                     </header>
                                     <dl class="duel-metrics">
                                         <?php foreach ([

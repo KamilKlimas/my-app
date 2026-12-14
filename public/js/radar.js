@@ -15,7 +15,11 @@ function loadImage(url) {
         images.set(url, new Promise((resolve) => {
             const image = new Image();
             image.onload = () => resolve(image);
-            image.onerror = () => resolve(null);
+            // A failed load is forgotten, so the next request tries again (e.g. after a server restart).
+            image.onerror = () => {
+                images.delete(url);
+                resolve(null);
+            };
             image.src = url;
         }));
     }
@@ -28,11 +32,11 @@ function setup(root) {
     const status = root.querySelector('[data-radar-status]');
     const levelGroup = root.querySelector('[data-radar-levels]');
     const levelButtons = Array.from(levelGroup.querySelectorAll('button[data-level]'));
-    const state = { payload: null, level: 0, imageUrl: null, image: null, highlight: null };
+    const state = { payload: null, level: 0, imageUrl: null, image: null, highlight: null, announcement: null };
     let requests = 0;
 
     function say(name, isError = false) {
-        status.textContent = name === null ? '' : (status.getAttribute(`data-text-${name}`) ?? '');
+        status.textContent = name === null ? (state.announcement ?? '') : (status.getAttribute(`data-text-${name}`) ?? '');
         status.classList.toggle('radar__status--error', isError);
 
         if (isError) {
@@ -122,10 +126,12 @@ function setup(root) {
         }
     }
 
-    // fetchPayload gets a timeout signal; level picks the level to open on from the payload.
-    async function load(fetchPayload, { byUser = false, level = () => 0, onReady = () => {} } = {}) {
+    // fetchPayload gets a timeout signal; level picks the level to open on from the payload;
+    // announcement is the status text after a successful load, so a screen reader hears what the radar now shows.
+    async function load(fetchPayload, { byUser = false, level = () => 0, onReady = () => {}, announcement = null } = {}) {
         const ticket = ++requests;
 
+        state.announcement = announcement;
         say('loading');
         const result = await fetchPayload(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
 
@@ -157,12 +163,21 @@ function setup(root) {
         }
     }
 
+    // Moving the window to a screen with another pixel ratio keeps the CSS size, so ResizeObserver does not fire.
+    function watchPixelRatio() {
+        matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+            draw();
+            watchPixelRatio();
+        }, { once: true });
+    }
+
     levelButtons.forEach((button) => button.addEventListener('click', () => setLevel(Number(button.dataset.level))));
     new ResizeObserver(() => draw()).observe(canvas);
+    watchPixelRatio();
     new MutationObserver(() => draw()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     root.hidden = false;
 
-    return { load, highlight };
+    return { load, highlight, hasData: () => state.payload !== null };
 }
 
 function drawGrid(context, size, colour) {
@@ -239,16 +254,17 @@ function drawDuel({ context, size, colour, level }, duel) {
         line(context, [x, y], [x + Math.cos(angle) * length, y - Math.sin(angle) * length], colour('you'), outline);
     }
 
-    if (here(duel.death)) {
-        cross(context, at(duel.death, size), mark, colour('death'), outline);
-    }
-
     if (here(duel.killer)) {
         dot(context, at(duel.killer, size), mark, colour('killer'), outline);
     }
 
     if (here(duel.you)) {
         dot(context, at(duel.you, size), mark, colour('you'), outline);
+    }
+
+    // Last, because without contact "you" stands exactly on the death spot and would cover the cross.
+    if (here(duel.death)) {
+        cross(context, at(duel.death, size), mark, colour('death'), outline);
     }
 }
 
@@ -286,6 +302,8 @@ function setupDuelPage(radar) {
 
     // The heading above the canvas copies the selected list item, so the server-rendered list stays the one source of these texts.
     function markSelected(id) {
+        let announcement = null;
+
         document.querySelectorAll('li[data-duel]').forEach((item) => {
             if (item.dataset.duel !== id) {
                 item.removeAttribute('aria-current');
@@ -296,13 +314,16 @@ function setupDuelPage(radar) {
             item.setAttribute('aria-current', 'true');
             title.textContent = item.querySelector('[data-duel-link]').textContent.trim();
             weapons.textContent = item.querySelector('[data-duel-weapons]').textContent.replace(/\s+/g, ' ').trim();
+            announcement = item.dataset.radarAnnouncement ?? null;
         });
+
+        return announcement;
     }
 
     function showDuel(id, byUser) {
         root.dataset.duelId = id;
-        markSelected(id);
-        radar.load((signal) => getDuelRadar(id, signal), { byUser, level: (duel) => duel.death.level });
+        const announcement = markSelected(id);
+        radar.load((signal) => getDuelRadar(id, signal), { byUser, level: (duel) => duel.death.level, announcement });
     }
 
     document.querySelectorAll('[data-duel-link]').forEach((link) => {
@@ -316,11 +337,17 @@ function setupDuelPage(radar) {
 
             event.preventDefault();
 
-            if (id === root.dataset.duelId) {
+            const sameDuel = id === root.dataset.duelId;
+
+            // The same duel again reloads only after a failed load.
+            if (sameDuel && radar.hasData()) {
                 return;
             }
 
-            history.pushState({ duel: id }, '', link.href);
+            if (!sameDuel) {
+                history.pushState({ duel: id }, '', link.href);
+            }
+
             showDuel(id, true);
 
             if (title.getBoundingClientRect().top < 0) {
